@@ -6,6 +6,7 @@
     "recentPlayers": "最近遇過",
     "aram": "隨機單中",
     "matchHistory": "戰績",
+    "developerOptions": "開發人員選項",
     "selectedRole": "列隊規則",
     "about": "關於"
   },
@@ -95,7 +96,38 @@
     "recentTeammateGameCount": "檢查最近場數",
     "enableHovercard": "啟用名片修改",
     "hovercardQueue": "隊列",
-    "hovercardTier": "段位"
+    "hovercardTier": "段位",
+    "augmentAssist": {
+      "title": "大混戰即時輔助",
+      "enable": "啟用即時辨識",
+      "description": "開啟後下次啟動將自動在背景待命，於遊戲前景自動顯示流派攻略與海克斯推薦；未進遊戲時不佔用辨識資源。遊戲請設為「無邊框視窗」。",
+      "statusDisabled": "未啟用",
+      "statusStandby": "已啟用 · 待命中",
+      "statusChampSelect": "選角中",
+      "statusChampSelectHero": "選角中 · {{hero}}",
+      "statusInGame": "對局中",
+      "statusInGameHero": "對局中 · {{hero}}",
+      "statusDownloading": "模型準備中…",
+      "statusDownloadingPercent": "模型準備中 {{percent}}%",
+      "statusIncompatible": "上游 API 不相容",
+      "openGuide": "開啟懸浮攻略窗",
+      "closeGuide": "關閉懸浮攻略窗",
+      "showGuideInChampSelect": "選角時顯示懸浮窗",
+      "showGuideInChampSelectHelpLabel": "選角時顯示懸浮窗說明",
+      "showGuideInChampSelectHelp1": "控制進入選角畫面時是否自動顯示左側攻略懸浮窗。",
+      "showGuideInChampSelectHelp2": "• 開啟：選角階段就會先顯示目前英雄的流派與推薦海克斯。",
+      "showGuideInChampSelectHelp3": "• 關閉：選角時不打擾，直到真正進入遊戲畫面後才自動顯示。",
+      "clickThrough": "懸浮窗滑鼠穿透",
+      "clickThroughHelpLabel": "懸浮窗滑鼠穿透說明",
+      "clickThroughHelp1": "僅作用於選海克斯時卡片上方的推薦浮層（左側攻略視窗永遠可點擊拖動）。",
+      "clickThroughHelp2": "• 開啟（建議）：滑鼠點擊直接穿透回遊戲，不會擋到選卡或操作。",
+      "clickThroughHelp3": "• 關閉：卡片浮層可攔截滑鼠點擊，僅供測試調整時使用。",
+      "captureVisible": "系統截圖可見",
+      "captureVisibleHelpLabel": "系統截圖可見說明",
+      "captureVisibleHelp1": "控制系統截圖、OBS 錄影與 Discord 分享畫面是否能拍到懸浮窗。",
+      "captureVisibleHelp2": "• 開啟（可截圖）：截圖與錄影都會包含懸浮窗，方便分享或回報問題。",
+      "captureVisibleHelp3": "• 關閉（隱藏防自拍）：只有自己螢幕看得到，直播／截圖看不到，也可避免左側視窗蓋到中央卡片時干擾 OCR。"
+    }
   },
   "gamePhases": {
     "none": "遊戲大廳",
@@ -155,7 +187,10 @@
     "updateDownloading": "下載中 {{downloaded}} / {{total}} MB（{{percent}}%）",
     "updateRestarting": "下載完成，正在重新啟動…",
     "updateFailed": "更新失敗：{{reason}}",
-    "updateNoPermission": "無法寫入程式所在的資料夾，請到 GitHub 手動下載"
+    "updateNoPermission": "無法寫入程式所在的資料夾，請到 GitHub 手動下載",
+    "devModeRemaining": "再點擊 {{count}} 次開啟開發人員選項",
+    "devModeEnabled": "已開啟開發人員選項",
+    "devModeAlreadyEnabled": "開發人員選項已開啟"
   },
   "common": {
     "close": "關閉",

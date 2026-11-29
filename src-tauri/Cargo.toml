@@ -1,6 +1,6 @@
 [package]
 name = "lol-auto-accept"
-version = "2.6.0"
+version = "2.7.0"
 edition = "2024"
 rust-version = "1.99"
 license = "GPL-3.0"
@@ -30,6 +30,11 @@ rusqlite = { version = "=0.41.1", features = ["bundled"] }
 sha2 = "=0.11.1"
 tempfile = "=3.27.0"
 arboard = "=3.7.0"
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-native", "copy-dylibs"] }
+image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_Controls_Dialogs", "Win32_UI_WindowsAndMessaging"] }
 
 # Tests only: the loopback TLS server generates a throwaway certificate at run time.
 [dev-dependencies]

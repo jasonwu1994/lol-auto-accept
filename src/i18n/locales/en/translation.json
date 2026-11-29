@@ -6,6 +6,7 @@
     "recentPlayers": "Recent",
     "aram": "ARAM",
     "matchHistory": "Match History",
+    "developerOptions": "Developer Options",
     "selectedRole": "Role",
     "about": "About"
   },
@@ -95,7 +96,38 @@
     "recentTeammateGameCount": "Recent games to check",
     "enableHovercard": "Enable hovercard edit",
     "hovercardQueue": "Queue",
-    "hovercardTier": "Tier"
+    "hovercardTier": "Tier",
+    "augmentAssist": {
+      "title": "ARAM: Mayhem Assist",
+      "enable": "Enable live recognition",
+      "description": "Automatically runs on standby when the app launches and shows hero guides & augment picks while League is in foreground. Uses zero OCR resources outside a match. Set the game to Borderless.",
+      "statusDisabled": "Disabled",
+      "statusStandby": "Enabled · Standby",
+      "statusChampSelect": "Champ Select",
+      "statusChampSelectHero": "Champ Select · {{hero}}",
+      "statusInGame": "In Game",
+      "statusInGameHero": "In Game · {{hero}}",
+      "statusDownloading": "Preparing model…",
+      "statusDownloadingPercent": "Preparing model {{percent}}%",
+      "statusIncompatible": "Upstream API incompatible",
+      "openGuide": "Open floating guide",
+      "closeGuide": "Close floating guide",
+      "showGuideInChampSelect": "Show during champ select",
+      "showGuideInChampSelectHelpLabel": "Show during champ select help",
+      "showGuideInChampSelectHelp1": "Controls whether the side hero guide appears automatically during Champion Select.",
+      "showGuideInChampSelectHelp2": "• On: shows your champion's builds and augment picks while still in Champion Select.",
+      "showGuideInChampSelectHelp3": "• Off: stays hidden during Champion Select and only appears once you enter the game.",
+      "clickThrough": "Overlay click-through",
+      "clickThroughHelpLabel": "Overlay click-through help",
+      "clickThroughHelp1": "Applies only to the augment card overlay (the side guide window is always interactive).",
+      "clickThroughHelp2": "• On (recommended): clicks pass directly through to League.",
+      "clickThroughHelp3": "• Off: overlay intercepts clicks for testing.",
+      "captureVisible": "Visible in captures",
+      "captureVisibleHelpLabel": "Visible in captures help",
+      "captureVisibleHelp1": "Controls whether screenshots, OBS, or Discord screen share capture the overlays.",
+      "captureVisibleHelp2": "• On: overlays appear in screenshots and recordings.",
+      "captureVisibleHelp3": "• Off: hidden from capture/stream and prevents the side window from interfering with OCR."
+    }
   },
   "gamePhases": {
     "none": "Game Lobby",
@@ -155,7 +187,10 @@
     "updateDownloading": "Downloading {{downloaded}} / {{total}} MB ({{percent}}%)",
     "updateRestarting": "Download complete, restarting…",
     "updateFailed": "Update failed: {{reason}}",
-    "updateNoPermission": "Cannot write to the app folder; download it from GitHub instead"
+    "updateNoPermission": "Cannot write to the app folder; download it from GitHub instead",
+    "devModeRemaining": "Click {{count}} more times to enable Developer Options",
+    "devModeEnabled": "Developer Options enabled",
+    "devModeAlreadyEnabled": "Developer Options are already enabled"
   },
   "common": {
     "close": "Close",

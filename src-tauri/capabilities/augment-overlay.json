@@ -1,0 +1,12 @@
+{
+  "identifier": "augment-overlay",
+  "description": "In-game transparent augment recommendation overlay",
+  "windows": [
+    "augment-overlay"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-augment-overlay"
+  ]
+}

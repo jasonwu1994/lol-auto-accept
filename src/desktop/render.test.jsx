@@ -22,9 +22,10 @@ it('renders every retained page with disconnected data without Node or Electron 
   expect(html).toContain('auto-aram-topmost-btn');
   expect(html).toContain(i18n.t('main.autoAramTopmost'));
   expect(html).not.toContain('hovercard-preview');
-  for (const id of ['hovercard-btn','hovercard-ranked-select','hovercard-tier-select','recent-encounters-title','hidden-player-history-title']) {
+  for (const id of ['augment-assist-enable-btn','augment-champ-select-guide-btn','augment-click-through-btn','augment-capture-visible-btn','hovercard-btn','hovercard-ranked-select','hovercard-tier-select','recent-encounters-title','hidden-player-history-title']) {
     expect(html).toContain(`id="${id}"`);
   }
+  expect(html).not.toContain('href="/augment-ocr"');
   const pick=renderToString(<Provider store={store}><ThemeProvider><ChampionsPick/></ThemeProvider></Provider>);
   expect(pick).toContain('always-on-top-btn');
   expect(html).not.toContain('type="file"');

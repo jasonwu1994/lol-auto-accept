@@ -1,8 +1,8 @@
 export const DEFAULT_NAV_ORDER = Object.freeze(['/main','/duo','/rank','/recentPlayers','/aram','/selectedRole','/match-history','/about']);
 
 // Mirrors the backend migration: keep the saved order of known routes, drop unknown
-// or repeated ones, put the match-history page (added in a later version) right
-// before About, and append any other missing route.
+// or repeated ones, put newly added pages right before About, and append any other
+// missing route.
 export function normalizeNavOrder(saved) {
   const order = [...new Set(Array.isArray(saved) ? saved.filter(path => DEFAULT_NAV_ORDER.includes(path)) : [])];
   if (!order.includes('/match-history')) {

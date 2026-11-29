@@ -8,7 +8,7 @@ import {isNewerVersion} from '../desktop/versions';
 import ApiUtils from '../api/api-utils';
 import React, {useEffect, useRef, useState} from 'react';
 import {
-  AimOutlined, HistoryOutlined, HomeOutlined, InfoCircleOutlined,
+  AimOutlined, CodeOutlined, HistoryOutlined, HomeOutlined, InfoCircleOutlined,
   HolderOutlined, SortAscendingOutlined,
   TeamOutlined, TrophyOutlined, UnorderedListOutlined, ProfileOutlined
 } from '@ant-design/icons';
@@ -19,6 +19,7 @@ import VisibleSwitch from "./VisibleSwitch";
 import logo from '../resources/logo.png';
 import useRecentMatches from '../hooks/useRecentMatches';
 import {moveNavItem, navDragLayout, normalizeNavOrder} from './common/navigationOrder';
+import {isDevModeEnabled, subscribeDevMode} from '../desktop/devMode';
 
 
 import _package from "../../package.json";
@@ -33,6 +34,8 @@ const navItems = [
   {path: '/match-history', labelKey: 'menu.matchHistory', icon: <ProfileOutlined/>},
   {path: '/about', labelKey: 'menu.about', icon: <InfoCircleOutlined/>},
 ];
+
+const devNavItem = {path: '/augment-ocr', labelKey: 'menu.developerOptions', icon: <CodeOutlined/>};
 
 const MyLayout = ({children}) => {
   useRosterRecovery();
@@ -92,6 +95,9 @@ const MyLayout = ({children}) => {
   useEffect(() => () => {clearTimeout(settleTimer.current); cancelAnimationFrame(resetFrame.current);}, []);
 
   const [isNewVersionAvailable, setIsNewVersionAvailable] = useState(false);
+  const [devMode, setDevMode] = useState(() => isDevModeEnabled());
+
+  useEffect(() => subscribeDevMode(setDevMode), []);
 
   useEffect(() => {
     const checkForNewVersion = () => {
@@ -173,6 +179,12 @@ const MyLayout = ({children}) => {
             {item.path === '/recentPlayers' && recentCount > 0 && <span className="app-nav-data-badge" aria-label={t('layout.recentData',{count:recentCount})}>{recentCount}</span>}
             {item.path === '/about' && isNewVersionAvailable && <span className="app-nav-badge">{t('layout.newVersion')}</span>}
           </NavLink>)}
+          {!sorting && devMode && (
+            <NavLink key={devNavItem.path} to={devNavItem.path} title={t(devNavItem.labelKey)}>
+              {devNavItem.icon}
+              <span className="app-nav-label">{t(devNavItem.labelKey)}</span>
+            </NavLink>
+          )}
         </nav>
         <div className="app-sidebar-footer">
           <div className="sidebar-preferences"><AppearanceToggle/><LanguagePicker/></div>

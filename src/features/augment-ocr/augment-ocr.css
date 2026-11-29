@@ -1,0 +1,2205 @@
+/* Transparent overlay root overrides */
+html.augment-overlay-mode,
+html.augment-overlay-mode body,
+html.augment-overlay-mode #root {
+  background: transparent !important;
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  user-select: none;
+  font-family: var(--font-sans, 'Noto Sans TC', system-ui, -apple-system, sans-serif);
+}
+
+/* ============================================================================
+   Full-screen Screenshot + Overlay Simulation Preview
+   ============================================================================ */
+.aug-preview-backdrop {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  background: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.aug-preview-stage {
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.aug-preview-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  display: block;
+}
+
+.aug-preview-close-btn {
+  position: fixed;
+  top: 14px;
+  right: 16px;
+  z-index: 40;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-border, rgba(255, 255, 255, 0.3));
+  background: color-mix(in oklab, var(--surface, #141820) 92%, transparent);
+  color: var(--foreground, #f8fafc);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
+}
+
+.aug-preview-close-btn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.aug-preview-close-btn:active {
+  transform: scale(0.97);
+}
+
+/* ============================================================================
+   In-Game Augment Recommendation Overlay (#/augment-overlay)
+   ============================================================================ */
+.aug-overlay-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  color: var(--foreground, #f3f5f8);
+}
+
+/* Floating top hero & build strip */
+.aug-hero-bar {
+  position: absolute;
+  top: 2.2%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 14px;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--surface, #0b0f18) 92%, transparent);
+  border: 1px solid var(--accent-border, rgba(255, 255, 255, 0.25));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  max-width: 92vw;
+  white-space: nowrap;
+  color: var(--foreground, #f3f5f8);
+}
+
+.aug-hero-bar.is-interactive {
+  pointer-events: auto;
+}
+
+.aug-hero-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  object-fit: cover;
+}
+
+.aug-hero-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.aug-hero-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.aug-hero-sub {
+  font-size: 11px;
+  color: var(--muted, #a9b4c7);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.aug-build-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 10px;
+  border-left: 1px solid var(--separator, rgba(255, 255, 255, 0.14));
+}
+
+.aug-item-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.aug-item-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.22));
+  object-fit: cover;
+}
+
+.aug-latency-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-text);
+}
+
+/* Aligned card panels anchored right above the top border of each LoL augment card.
+   Normal cards sit flush at bottom: 83.2%; if a card has extra tips/synergies and exceeds
+   the top margin, `top: 6px` + `margin-top: auto` / `safe flex-end` keeps the top of the card
+   (and its floating badge) safely inside the screen instead of clipping above y = 0. */
+.aug-card-slot {
+  position: absolute;
+  top: 6px;
+  bottom: 83.2%;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe flex-end;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.aug-card-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin-top: auto;
+}
+
+.aug-card-float-badges {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 5px;
+  pointer-events: none;
+}
+
+.aug-removed-float-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(220, 38, 38, 0.92);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(220, 38, 38, 0.4);
+  line-height: 1.35;
+}
+
+.aug-card-panel {
+  position: relative;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--surface-secondary, #161c28) 95%, transparent),
+    color-mix(in oklab, var(--surface, #0e131d) 96%, transparent)
+  );
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 11px;
+  padding: 8px 10px;
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 5.5px;
+  color: var(--foreground, #f8fafc);
+  overflow: hidden;
+}
+
+.aug-card-panel::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.aug-card-panel.tier-S {
+  border-color: rgba(244, 175, 37, 0.78);
+  box-shadow:
+    0 0 0 1px rgba(244, 175, 37, 0.25),
+    0 12px 28px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(244, 175, 37, 0.2);
+}
+
+.aug-card-panel.tier-S::before {
+  background: linear-gradient(90deg, transparent, #f4af25, transparent);
+}
+
+.aug-card-panel.tier-A {
+  border-color: rgba(50, 216, 210, 0.72);
+  box-shadow:
+    0 0 0 1px rgba(50, 216, 210, 0.2),
+    0 12px 28px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(50, 216, 210, 0.16);
+}
+
+.aug-card-panel.tier-A::before {
+  background: linear-gradient(90deg, transparent, #32d8d2, transparent);
+}
+
+.aug-card-panel.tier-B {
+  border-color: rgba(157, 213, 215, 0.62);
+  box-shadow:
+    0 0 0 1px rgba(157, 213, 215, 0.15),
+    0 12px 28px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(157, 213, 215, 0.14);
+}
+
+.aug-card-panel.tier-B::before {
+  background: linear-gradient(90deg, transparent, #9dd5d7, transparent);
+}
+
+.aug-card-panel.tier-C {
+  border-color: rgba(195, 211, 214, 0.52);
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(195, 211, 214, 0.12);
+}
+
+.aug-card-panel.tier-C::before {
+  background: linear-gradient(90deg, transparent, #c3d3d6, transparent);
+}
+
+.aug-card-panel.tier-D {
+  border-color: rgba(89, 93, 102, 0.75);
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(89, 93, 102, 0.14);
+}
+
+.aug-card-panel.tier-D::before {
+  background: linear-gradient(90deg, transparent, #595d66, transparent);
+}
+
+.aug-card-panel.is-removed {
+  border-color: var(--danger, rgba(239, 68, 68, 0.75));
+}
+
+.aug-card-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.aug-card-identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.aug-card-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--foreground, #ffffff);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Evenly aligned 3-column stat bar (排名 / 選取 / 場次) — never wraps or misaligns */
+.aug-card-stats-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  padding: 5px 6px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.aug-stat-cell {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.aug-stat-cell + .aug-stat-cell {
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.aug-stat-label {
+  font-size: 10px;
+  color: var(--muted, #94a3b8);
+}
+
+.aug-stat-val {
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground, #f1f5f9);
+}
+
+/* Unified Tier Shield + Win Rate cluster on the right */
+.aug-card-score-cluster {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+  padding-left: 8px;
+  border-left: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+/* Exact Blitz SVG shield badge */
+.aug-blitz-shield {
+  display: block;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
+}
+
+.aug-wr-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.05;
+}
+
+.aug-wr-num {
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+
+.aug-wr-num.is-high { color: #34d399; }
+.aug-wr-num.is-mid { color: #f4af25; }
+.aug-wr-num.is-low { color: #f87171; }
+
+.aug-wr-caption {
+  font-size: 9px;
+  color: var(--muted, #94a3b8);
+  margin-top: 1px;
+}
+
+/* Compact build win-rate chips */
+.aug-build-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.aug-build-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  font-size: 10.5px;
+  color: var(--muted, #cbd5e1);
+}
+
+.aug-build-chip strong {
+  color: var(--foreground, #f8fafc);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.aug-build-chip-name {
+  opacity: 0.85;
+}
+
+/* Special Play compact strip */
+.aug-special-box {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+}
+
+.aug-special-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  line-height: 1.3;
+  min-width: 0;
+}
+
+.aug-special-badge {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.aug-special-badge.is-req {
+  background: rgba(244, 175, 37, 0.24);
+  color: #ffd978;
+}
+
+.aug-special-badge.is-prio {
+  background: color-mix(in oklab, var(--accent) 24%, transparent);
+  color: var(--accent-text);
+}
+
+.aug-special-title {
+  color: var(--foreground, #f1f5f9);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Augment rarity icon frames matching Match History (戰績) */
+.aug-card-icon-frame,
+.guide-aug-icon-frame,
+.guide-combo-icon-frame {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--border-strong, rgba(148, 163, 184, 0.4));
+}
+
+.aug-card-icon-frame {
+  width: 34px;
+  height: 34px;
+}
+
+.guide-aug-icon-frame {
+  width: 32px;
+  height: 32px;
+}
+
+.guide-combo-icon-frame {
+  width: 22px;
+  height: 22px;
+  padding: 1.5px;
+  border-radius: 5px;
+}
+
+.aug-card-icon-frame.rarity-prismatic,
+.guide-aug-icon-frame.rarity-prismatic,
+.guide-combo-icon-frame.rarity-prismatic {
+  background: linear-gradient(135deg, #e78fff, #8b05b0);
+  box-shadow: 0 0 6px rgba(203, 99, 255, 0.35);
+}
+
+.aug-card-icon-frame.rarity-gold,
+.guide-aug-icon-frame.rarity-gold,
+.guide-combo-icon-frame.rarity-gold {
+  background: linear-gradient(135deg, #ffe066, rgb(255, 183, 0));
+  box-shadow: 0 0 6px rgba(255, 183, 0, 0.3);
+}
+
+.aug-card-icon-frame.rarity-silver,
+.guide-aug-icon-frame.rarity-silver,
+.guide-combo-icon-frame.rarity-silver {
+  background: linear-gradient(135deg, #d8dee6, rgb(180, 180, 180));
+}
+
+.aug-card-icon-frame.rarity-bronze,
+.guide-aug-icon-frame.rarity-bronze,
+.guide-combo-icon-frame.rarity-bronze {
+  background: linear-gradient(135deg, #e2a266, rgb(205, 127, 50));
+}
+
+.aug-card-icon,
+.guide-aug-icon,
+.guide-combo-icon-frame img {
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  object-fit: cover;
+  display: block;
+  background-color: rgb(35, 35, 34);
+}
+
+.guide-combo-icon-frame img {
+  border-radius: 3.5px;
+}
+
+.rarity-prismatic > .aug-card-icon,
+.rarity-prismatic > .guide-aug-icon,
+.guide-combo-icon-frame.rarity-prismatic > img {
+  background-color: rgb(45, 37, 66);
+}
+
+.rarity-gold > .aug-card-icon,
+.rarity-gold > .guide-aug-icon,
+.guide-combo-icon-frame.rarity-gold > img {
+  background-color: rgb(50, 37, 5);
+}
+
+.rarity-silver > .aug-card-icon,
+.rarity-silver > .guide-aug-icon,
+.guide-combo-icon-frame.rarity-silver > img {
+  background-color: rgb(35, 35, 34);
+}
+
+.rarity-bronze > .aug-card-icon,
+.rarity-bronze > .guide-aug-icon,
+.guide-combo-icon-frame.rarity-bronze > img {
+  background-color: rgb(50, 30, 15);
+}
+
+:root:not([data-theme='dark']) .rarity-prismatic > .aug-card-icon,
+:root:not([data-theme='dark']) .rarity-prismatic > .guide-aug-icon,
+:root:not([data-theme='dark']) .guide-combo-icon-frame.rarity-prismatic > img {
+  background-color: rgb(72, 59, 104);
+}
+
+:root:not([data-theme='dark']) .rarity-gold > .aug-card-icon,
+:root:not([data-theme='dark']) .rarity-gold > .guide-aug-icon,
+:root:not([data-theme='dark']) .guide-combo-icon-frame.rarity-gold > img {
+  background-color: hsl(43, 82%, 20%);
+}
+
+:root:not([data-theme='dark']) .rarity-silver > .aug-card-icon,
+:root:not([data-theme='dark']) .rarity-silver > .guide-aug-icon,
+:root:not([data-theme='dark']) .guide-combo-icon-frame.rarity-silver > img {
+  background-color: rgb(65, 77, 88);
+}
+
+.aug-synergy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 3px;
+  border-top: 1px solid var(--separator);
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--foreground);
+}
+
+.aug-synergy-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.aug-tip-box {
+  font-size: 10.5px;
+  color: var(--foreground);
+  background: var(--surface-secondary);
+  border-left: 2px solid var(--accent);
+  padding: 3px 6px;
+  border-radius: 3px;
+  line-height: 1.32;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ============================================================================
+   Main App Control Page (/augment-ocr)
+   ============================================================================ */
+.aug-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 24px;
+}
+
+.aug-section-card {
+  border-radius: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.aug-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.aug-controls-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.aug-primary-row {
+  gap: 12px;
+}
+
+.aug-toggle-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.aug-help-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.aug-help-btn {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--default);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: help;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.aug-help-btn:hover,
+.aug-help-btn:focus-visible {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+  outline: none;
+}
+
+.aug-help-tooltip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%) translateY(4px);
+  width: 270px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--overlay, var(--surface));
+  color: var(--overlay-foreground, var(--foreground));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  font-size: 12px;
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 60;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.aug-help-wrap:hover .aug-help-tooltip,
+.aug-help-wrap:focus-within .aug-help-tooltip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.aug-help-tooltip.is-right {
+  left: auto;
+  right: 0;
+  transform: translateY(4px);
+}
+
+.aug-help-wrap:hover .aug-help-tooltip.is-right,
+.aug-help-wrap:focus-within .aug-help-tooltip.is-right {
+  transform: translateY(0);
+}
+
+.aug-help-line {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Collapsible Developer Options section */
+.aug-dev-card {
+  gap: 0;
+}
+
+.aug-dev-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+
+.aug-dev-chevron {
+  display: inline-block;
+  font-size: 12px;
+  color: var(--muted);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease;
+}
+
+.aug-dev-toggle.is-open .aug-dev-chevron {
+  transform: rotate(90deg);
+  color: var(--accent-text);
+}
+
+.aug-dev-hint {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.aug-dev-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+
+.aug-dev-collapse.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.aug-dev-collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.aug-dev-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  margin-top: 10px;
+  border-top: 1px solid var(--separator);
+}
+
+.aug-dev-subpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--separator);
+}
+
+.aug-btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid var(--border-strong);
+  background: var(--default);
+  color: var(--default-foreground, var(--foreground));
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.aug-btn:hover:not(:disabled) {
+  background: var(--default-hover);
+}
+
+.aug-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.aug-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.aug-btn.primary:hover:not(:disabled) {
+  background: var(--accent-strong, var(--accent));
+}
+
+.aug-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+.aug-input,
+.aug-select {
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  border: 1px solid var(--field-border, var(--border));
+  background: var(--field-background, var(--surface-secondary));
+  color: var(--field-foreground, var(--foreground));
+}
+
+.aug-status-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.aug-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--default);
+  border: 1px solid var(--border);
+  color: var(--foreground);
+}
+
+.aug-pill.ok {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+.aug-pill.warn {
+  background: color-mix(in oklab, var(--warning, #f59e0b) 16%, transparent);
+  border-color: color-mix(in oklab, var(--warning, #f59e0b) 48%, transparent);
+  color: var(--warning, #fbbf24);
+}
+
+.aug-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.aug-mapping-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.aug-mapping-table th,
+.aug-mapping-table td {
+  text-align: left;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--separator);
+}
+
+.aug-mapping-table th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+/* ============================================================================
+   Left-side Collapsible Hero Guide Drawer (#/augment-guide) — Follows App Theme
+   ============================================================================ */
+.guide-collapsed-icon-btn {
+  width: 100vw;
+  height: 100vh;
+  padding: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--background);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+  overflow: hidden;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+.guide-collapsed-icon-btn:active {
+  cursor: default;
+}
+
+.guide-collapsed-avatar {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.guide-collapsed-fallback {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--accent-text);
+}
+
+.guide-drawer {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--foreground);
+  overflow: hidden;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+}
+
+.guide-topbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  background: var(--surface);
+  flex-shrink: 0;
+}
+
+.guide-hero-switch-btn {
+  height: 24px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--default);
+  color: var(--foreground);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    transform 140ms ease;
+}
+
+.guide-hero-switch-btn:active {
+  transform: scale(0.96);
+}
+
+.guide-hero-switch-chevron {
+  display: inline-block;
+  font-size: 11px;
+  line-height: 1;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.guide-hero-switch-btn.is-open .guide-hero-switch-chevron {
+  transform: rotate(180deg);
+}
+
+.guide-hero-switch-label {
+  line-height: 1;
+}
+
+.guide-hero-switch-btn:hover,
+.guide-hero-switch-btn.is-open {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+.guide-topbar-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.guide-topbar-title.is-draggable {
+  flex: 1;
+  text-align: center;
+  cursor: grab;
+}
+
+.guide-topbar-title.is-draggable:active {
+  cursor: grabbing;
+}
+
+.guide-opacity-control {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.guide-opacity-slider {
+  width: 58px;
+  height: 4px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.guide-opacity-val {
+  font-size: 10px;
+  color: var(--muted);
+  min-width: 28px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.guide-icon-btn {
+  width: 26px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--default);
+  color: var(--foreground);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.guide-icon-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+.guide-accent-line {
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--accent) 0%,
+    color-mix(in oklab, var(--accent) 55%, transparent) 75%,
+    transparent 100%
+  );
+  flex-shrink: 0;
+}
+
+/* Animated collapsible hero picker drawer & tabs */
+.guide-hero-picker-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+  flex-shrink: 0;
+  transition:
+    grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.guide-hero-picker-wrap.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.guide-hero-picker-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.guide-hero-picker {
+  padding: 8px 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 360px;
+}
+
+.guide-picker-input {
+  padding: 6px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--accent-border);
+  background: var(--field-background);
+  color: var(--field-foreground);
+  font-size: 12px;
+  outline: none;
+}
+
+.guide-picker-input::placeholder {
+  color: var(--field-placeholder, var(--muted));
+}
+
+.guide-picker-input:focus {
+  border-color: var(--focus, var(--accent));
+}
+
+.guide-picker-tabs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-top: 4px;
+  border-top: 1px solid var(--separator);
+  flex-shrink: 0;
+}
+
+.guide-picker-tab {
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--default);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.guide-picker-tab:hover {
+  color: var(--foreground);
+  background: var(--default-hover);
+}
+
+.guide-picker-tab.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+.guide-picker-tab.is-ally.is-active {
+  background: color-mix(in oklab, var(--team-one, #38bdf8) 18%, transparent);
+  border-color: color-mix(in oklab, var(--team-one, #38bdf8) 55%, transparent);
+  color: var(--team-one-text, #38bdf8);
+}
+
+.guide-picker-tab.is-enemy.is-active {
+  background: color-mix(in oklab, var(--team-two, #f87171) 18%, transparent);
+  border-color: color-mix(in oklab, var(--team-two, #f87171) 55%, transparent);
+  color: var(--team-two-text, #f87171);
+}
+
+.guide-picker-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.guide-picker-list::-webkit-scrollbar,
+.guide-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.guide-picker-list::-webkit-scrollbar-thumb,
+.guide-scroll::-webkit-scrollbar-thumb {
+  background: var(--scrollbar, rgba(148, 163, 184, 0.35));
+  border-radius: 999px;
+}
+
+.guide-picker-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 120ms ease;
+}
+
+.guide-picker-item:hover {
+  background: var(--default-hover);
+}
+
+.guide-picker-item.is-selected {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.guide-picker-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+}
+
+.guide-picker-sub {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.guide-picker-auto-tag {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent-text);
+}
+
+.guide-picker-empty {
+  padding: 20px 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.guide-picker-role-tag.is-me {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.guide-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: guideFadeIn 180ms ease-out;
+}
+
+.guide-empty {
+  padding: 32px 14px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.guide-empty.is-err {
+  margin: 14px;
+  padding: 16px 14px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in oklab, var(--danger, #f87171) 42%, transparent);
+  background: color-mix(in oklab, var(--danger, #f87171) 10%, var(--surface));
+  color: var(--danger, #f87171);
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+/* Hero Header Card */
+.guide-hero-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.guide-hero-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.guide-hero-portrait {
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  border: 1px solid var(--accent-border);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.guide-hero-name-sm {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.guide-hero-title-lg {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--foreground);
+  line-height: 1.2;
+}
+
+.guide-hero-right {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.guide-meta-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.guide-meta-label {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.guide-spell-row {
+  display: flex;
+  gap: 5px;
+}
+
+.guide-spell-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 9px;
+  color: var(--muted);
+}
+
+.guide-spell-item img {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+}
+
+/* Build Tabs */
+.guide-build-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 6px;
+}
+
+.guide-build-tab {
+  padding: 7px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.guide-build-tab:hover {
+  border-color: var(--accent-border);
+}
+
+.guide-build-tab.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.guide-build-tab.is-active .guide-build-tab-name {
+  color: var(--accent-text);
+}
+
+.guide-build-tab-name {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.guide-build-tab-wr {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.guide-build-tab-wr strong {
+  color: var(--foreground);
+}
+
+.guide-build-tab-sub {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Items Section */
+.guide-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.guide-section-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--foreground);
+}
+
+.guide-sub-label {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.guide-items-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.guide-items-grid.starter {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.guide-item-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 2px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.guide-item-tile img {
+  width: 34px;
+  height: 34px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+
+.guide-item-tile span {
+  font-size: 9px;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.15;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+/* Augment List */
+.guide-aug-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.guide-filter-pills {
+  display: flex;
+  gap: 4px;
+}
+
+.guide-filter-pill {
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.guide-filter-pill:hover {
+  color: var(--foreground);
+  background: var(--default-hover);
+}
+
+.guide-filter-pill.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.guide-aug-colhead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  color: var(--muted);
+  padding: 0 6px;
+}
+
+.guide-aug-colhead-right {
+  display: flex;
+  gap: 14px;
+}
+
+.guide-aug-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* Dedicated internal scroll box for 海克斯推薦 (~10 rows visible at once) */
+.guide-aug-list.is-scrollable {
+  max-height: 510px;
+  overflow-y: auto;
+  padding-right: 4px;
+  overscroll-behavior: contain;
+}
+
+.guide-aug-list.is-scrollable::-webkit-scrollbar {
+  width: 5px;
+}
+
+.guide-aug-list.is-scrollable::-webkit-scrollbar-thumb {
+  background: var(--scrollbar, rgba(148, 163, 184, 0.35));
+  border-radius: 999px;
+}
+
+.guide-aug-row {
+  border-radius: 7px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.guide-aug-row.rarity-prismatic { border-left-color: #a855f7; }
+.guide-aug-row.rarity-gold { border-left-color: #eab308; }
+.guide-aug-row.rarity-silver { border-left-color: #94a3b8; }
+
+.guide-aug-main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+}
+
+.guide-aug-rank {
+  min-width: 26px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.rarity-text-prismatic { color: #c084fc; }
+.rarity-text-gold { color: #facc15; }
+.rarity-text-silver { color: #94a3b8; }
+
+:root:not([data-theme='dark']) .rarity-text-prismatic { color: #7e22ce; }
+:root:not([data-theme='dark']) .rarity-text-gold { color: #b45309; }
+:root:not([data-theme='dark']) .rarity-text-silver { color: #475569; }
+
+.guide-aug-namewrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.guide-aug-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.guide-aug-rarity {
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.guide-aug-metrics {
+  display: flex;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.guide-metric-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 42px;
+}
+
+.guide-metric-col strong {
+  font-size: 12px;
+  color: var(--foreground);
+  line-height: 1.15;
+}
+
+.guide-metric-col span {
+  font-size: 9px;
+  color: var(--muted);
+}
+
+.guide-wod-subrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 6px 12px;
+  border-top: 1px solid var(--separator);
+  background: color-mix(in oklab, var(--warning, #eab308) 10%, var(--surface));
+}
+
+.guide-wod-label {
+  font-size: 10px;
+  color: #facc15;
+  font-weight: 700;
+}
+
+:root:not([data-theme='dark']) .guide-wod-label {
+  color: #b45309;
+}
+
+.guide-wod-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.guide-wod-item img {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+}
+
+/* Combinations Grid */
+.guide-combo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.guide-combo-card {
+  padding: 6px 7px;
+  border-radius: 7px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.guide-combo-rank {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.guide-combo-pair {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.guide-combo-aug {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.guide-combo-aug span {
+  font-size: 10px;
+  color: var(--foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.guide-combo-plus {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.guide-combo-wr {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-text);
+  text-align: right;
+}
+
+.guide-footer {
+  text-align: center;
+  font-size: 10px;
+  color: var(--muted);
+  padding: 6px 0 2px;
+}
+
+/* Skill Order Icons + Level Cap */
+.guide-skill-icons {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.guide-skill-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.guide-skill-icon-box {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.guide-skill-icon-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.guide-skill-fallback {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.guide-skill-key-badge {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 1px 3px;
+  background: rgba(0, 0, 0, 0.84);
+  color: #f8fafc;
+  border-top-right-radius: 3px;
+}
+
+.guide-skill-cap {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--accent-text);
+  line-height: 1;
+}
+
+/* Separate Hero Tip Rows with Element Icons */
+.guide-tips-box {
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.guide-tip-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 9px;
+}
+
+.guide-tip-row + .guide-tip-row {
+  border-top: 1px solid var(--separator);
+}
+
+.guide-tip-icons {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.guide-tip-el-icon {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-secondary);
+}
+
+.guide-tip-el-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.guide-tip-el-badge {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 1px 3px;
+  background: rgba(0, 0, 0, 0.85);
+  color: #f8fafc;
+  border-top-right-radius: 3px;
+}
+
+.guide-tip-row-text {
+  flex: 1;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--foreground);
+}
+
+.guide-tip-toggle-btn {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--default);
+  color: var(--accent-text);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+/* Special Play Sub-tabs & Detail View */
+.guide-special-view {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.guide-special-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.guide-special-tab {
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.guide-special-tab:hover {
+  border-color: var(--accent-border);
+  color: var(--foreground);
+}
+
+.guide-special-tab.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.guide-build-tab.is-special.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.guide-build-tab.is-special.is-active .guide-build-tab-name {
+  color: var(--accent-text);
+}
+
+/* Archmage Loop Info Box (互刷 / 技能急速 / 加點) */
+.guide-archmage-box {
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--accent-border);
+  overflow: hidden;
+}
+
+.guide-archmage-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 10px;
+  font-size: 12px;
+}
+
+.guide-archmage-row + .guide-archmage-row {
+  border-top: 1px solid var(--separator);
+}
+
+.guide-archmage-label {
+  min-width: 50px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.guide-archmage-val {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--foreground);
+}
+
+.guide-am-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.guide-am-arrow {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.guide-am-haste {
+  font-size: 14px;
+  color: var(--foreground);
+}
+
+.guide-am-sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.guide-am-sub strong {
+  color: var(--foreground);
+}
+
+.guide-special-summary {
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--foreground);
+}
+
+.guide-sub-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.guide-sp-tag {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 5px;
+}
+
+.guide-sp-tag.is-req {
+  background: var(--danger-bg, rgba(239, 68, 68, 0.16));
+  border: 1px solid var(--danger-border, rgba(239, 68, 68, 0.55));
+  color: var(--danger, #f87171);
+}
+
+.guide-sp-tag.is-prio {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-text);
+}
+
+/* Smooth hero-switch loading animation + skeleton */
+@keyframes guideSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes guideShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes guideFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.guide-inline-error {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger);
+  font-size: 11px;
+}
+
+.guide-loading-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 12px 12px;
+  overflow: hidden;
+  animation: guideFadeIn 140ms ease-out;
+}
+
+.guide-loading-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0 4px;
+}
+
+.guide-loading-spinner-wrap {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.guide-loading-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2.5px solid var(--accent-soft);
+  border-top-color: var(--accent);
+  animation: guideSpin 720ms linear infinite;
+}
+
+.guide-loading-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  opacity: 0.92;
+}
+
+.guide-loading-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.guide-loading-text {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.guide-skeleton-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.guide-skeleton-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.guide-skeleton-block {
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--surface) 25%,
+    var(--surface-secondary) 50%,
+    var(--surface) 75%
+  );
+  background-size: 200% 100%;
+  animation: guideShimmer 1.3s ease-in-out infinite;
+}
+
+.guide-skeleton-block.is-hero-card {
+  height: 60px;
+}
+
+.guide-skeleton-block.is-tab {
+  height: 44px;
+}
+
+.guide-skeleton-block.is-items {
+  height: 78px;
+}
+
+.guide-skeleton-block.is-aug {
+  height: 46px;
+}
+
+/* Clickable one-way descending sort headers */
+.guide-sort-btn {
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.guide-sort-btn:hover {
+  color: var(--foreground);
+  background: var(--default-hover);
+}
+
+.guide-sort-btn.is-active {
+  color: var(--accent-text);
+  font-weight: 800;
+}
+
+.guide-metric-col strong.is-sorted {
+  color: var(--accent-text);
+}

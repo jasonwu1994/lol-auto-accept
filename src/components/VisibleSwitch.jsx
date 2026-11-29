@@ -7,6 +7,7 @@ import ARAM from "./ARAM";
 import SelectedRole from "./SelectedRole";
 import About from "./About";
 import MatchHistoryPage from "../features/match-history/MatchHistoryPage";
+import AugmentOcrPage from "../features/augment-ocr/AugmentOcrPage";
 
 function VisibleSwitch() {
   const location = useLocation();
@@ -18,6 +19,7 @@ function VisibleSwitch() {
     {path: '/aram', component: ARAM},
     {path: '/selectedRole', component: SelectedRole},
     {path: '/match-history', component: MatchHistoryPage},
+    {path: '/augment-ocr', component: AugmentOcrPage},
     {path: '/about', component: About},
   ];
 

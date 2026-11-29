@@ -1,0 +1,13 @@
+{
+  "identifier": "augment-guide",
+  "description": "Collapsible left-side Haidou hero guide drawer",
+  "windows": [
+    "augment-guide"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging",
+    "allow-augment-guide"
+  ]
+}

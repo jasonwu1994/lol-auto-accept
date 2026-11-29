@@ -1,25 +1,54 @@
 import {isNewerVersion} from '../desktop/versions';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {connect} from "react-redux";
 import {Trans, useTranslation} from 'react-i18next';
 import {desktop,perform} from '../desktop/tauri';
 import ApiUtils from '../api/api-utils';
 import logo from '../resources/logo.png'
-import {Button, Image} from './common/Controls';
+import {Button, Image, message} from './common/Controls';
 import {ProgressBar} from '@heroui/react';
 import BorderBeam from './common/BorderBeam';
 import {GithubOutlined} from '@ant-design/icons';
 import {trackEvent} from './GoogleAnalytics';
+import {isDevModeEnabled, setDevModeEnabled} from '../desktop/devMode';
 
 
 import _package from "../../package.json";
 
 function About(props) {
   const {t} = useTranslation();
+  const [messageApi, contextHolder] = message.useMessage();
   const [latestVersion, setLatestVersion] = useState(null);
   const [releaseUrl, setReleaseUrl] = useState('');
   // idle → downloading → restarting, or error (the button then retries).
   const [update, setUpdate] = useState({status:'idle', downloaded:0, total:0});
+  const logoClicks = useRef({count: 0, lastAt: 0});
+
+  const handleLogoClick = () => {
+    const now = Date.now();
+    if (now - logoClicks.current.lastAt > 2000) {
+      logoClicks.current.count = 0;
+    }
+    logoClicks.current.lastAt = now;
+    logoClicks.current.count += 1;
+    const count = logoClicks.current.count;
+
+    if (isDevModeEnabled()) {
+      if (count >= 5) {
+        logoClicks.current.count = 0;
+        messageApi.open({type: 'info', content: t('about.devModeAlreadyEnabled')});
+      }
+      return;
+    }
+
+    if (count >= 5) {
+      logoClicks.current.count = 0;
+      setDevModeEnabled(true);
+      messageApi.success(t('about.devModeEnabled'));
+    } else if (count >= 3) {
+      messageApi.open({type: 'info', content: t('about.devModeRemaining', {count: 5 - count})});
+    }
+  };
 
   useEffect(() => {
     let stop = null, active = true;
@@ -72,10 +101,12 @@ function About(props) {
 
   return (
     <section className="panel about-panel">
+      {contextHolder}
       <BorderBeam/>
       <BorderBeam delay={3} colorFrom="var(--accent-text)" colorTo="var(--accent-strong)"/>
       <Image width={160} height={160} style={{userSelect: "none"}} preview={false}
              src={logo}
+             onClick={handleLogoClick}
       />
       <h1>{t('about.author')}: jasonwu1994</h1>
       <dl className="about-versions">

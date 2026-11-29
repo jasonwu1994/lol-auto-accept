@@ -4,8 +4,28 @@ import Layout from './components/Layout';
 import {desktop, reportError} from './desktop/tauri';
 import {applySnapshot} from './desktop/storeBridge';
 import ApiUtils from './api/api-utils';
+import AugmentOverlay from './features/augment-ocr/AugmentOverlay';
+import AugmentGuidePanel from './features/augment-ocr/AugmentGuidePanel';
+
+function overlayRouteKind() {
+  if (typeof window === 'undefined') return null;
+  if (window.location.hash.startsWith('#/augment-overlay')) return 'overlay';
+  if (window.location.hash.startsWith('#/augment-guide')) return 'guide';
+  return null;
+}
 
 export default function App() {
+  const kind = overlayRouteKind();
+  if (kind === 'overlay') {
+    return <AugmentOverlay/>;
+  }
+  if (kind === 'guide') {
+    return <AugmentGuidePanel/>;
+  }
+  return <MainApp/>;
+}
+
+function MainApp() {
   const [ready,setReady] = useState(false);
   const [error,setError] = useState('');
   const [blocked,setBlocked] = useState(null);
