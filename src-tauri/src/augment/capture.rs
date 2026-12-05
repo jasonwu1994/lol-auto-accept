@@ -15,7 +15,9 @@ pub struct GameWindowRect {
 pub enum ForegroundWindowKind {
     LeagueGame,
     LeagueClient,
-    GuideWindow,
+    /// One of this app's own augment windows (hero guide or OCR overlay). Treated as "still in
+    /// game" so showing our own topmost windows can never hide them again.
+    OwnWindow,
     Other,
 }
 
@@ -47,9 +49,10 @@ mod win_impl {
                 WindowsAndMessaging::{
                     FindWindowW, GWL_EXSTYLE, GetClassNameW, GetClientRect, GetForegroundWindow,
                     GetWindowLongW, GetWindowTextW, HWND_TOPMOST, IsIconic, IsWindowVisible,
-                    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowDisplayAffinity,
-                    SetWindowLongW, SetWindowPos, WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
-                    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+                    SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+                    SetWindowDisplayAffinity, SetWindowLongW, SetWindowPos, ShowWindow,
+                    WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+                    WS_EX_TOPMOST, WS_EX_TRANSPARENT,
                 },
             },
         },
@@ -59,16 +62,14 @@ mod win_impl {
     const GAME_WINDOW_TITLE: &str = "League of Legends (TM) Client";
     const CLIENT_WINDOW_TITLE: &str = "League of Legends";
 
-    pub fn foreground_window_kind(guide_hwnd: Option<isize>) -> ForegroundWindowKind {
+    pub fn foreground_window_kind(own_hwnds: &[isize]) -> ForegroundWindowKind {
         unsafe {
             let fg = GetForegroundWindow();
             if fg.0.is_null() {
                 return ForegroundWindowKind::Other;
             }
-            if let Some(gh) = guide_hwnd
-                && fg.0 as isize == gh
-            {
-                return ForegroundWindowKind::GuideWindow;
+            if own_hwnds.contains(&(fg.0 as isize)) {
+                return ForegroundWindowKind::OwnWindow;
             }
             let mut title_buf = [0u16; 256];
             let tlen = GetWindowTextW(fg, &mut title_buf);
@@ -254,6 +255,23 @@ mod win_impl {
         }
     }
 
+    /// Shows a window with `SW_SHOWNOACTIVATE`. Tauri's `show()` uses `SW_SHOW` after creation,
+    /// which activates the window and steals the foreground from the game whenever Windows'
+    /// foreground-lock rules allow it (typically right after a match loads).
+    pub fn show_window_no_activate(raw_hwnd: isize) {
+        let hwnd = HWND(raw_hwnd as *mut core::ffi::c_void);
+        unsafe {
+            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        }
+    }
+
+    pub fn hide_window_native(raw_hwnd: isize) {
+        let hwnd = HWND(raw_hwnd as *mut core::ffi::c_void);
+        unsafe {
+            let _ = ShowWindow(hwnd, SW_HIDE);
+        }
+    }
+
     /// Opens the native Windows file picker filtered to image files.
     pub fn pick_image_file_dialog(owner_hwnd: isize) -> Option<String> {
         // Double-null-terminated UTF-16 filter string for Win32 GetOpenFileNameW.
@@ -289,11 +307,11 @@ mod win_impl {
 #[cfg(windows)]
 pub use win_impl::{
     capture_game_card_band, configure_overlay_hwnd, find_game_window, foreground_window_kind,
-    pick_image_file_dialog,
+    hide_window_native, pick_image_file_dialog, show_window_no_activate,
 };
 
 #[cfg(not(windows))]
-pub fn foreground_window_kind(_guide_hwnd: Option<isize>) -> ForegroundWindowKind {
+pub fn foreground_window_kind(_own_hwnds: &[isize]) -> ForegroundWindowKind {
     ForegroundWindowKind::Other
 }
 

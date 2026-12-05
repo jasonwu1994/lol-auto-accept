@@ -38,10 +38,19 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State};
 use tokio::sync::Mutex;
+
+#[cfg(windows)]
+use crate::augment::capture::{hide_window_native, show_window_no_activate};
 use tokio_util::sync::CancellationToken;
 
 pub const OVERLAY_WINDOW_LABEL: &str = "augment-overlay";
 pub const GUIDE_WINDOW_LABEL: &str = "augment-guide";
+/// How long League may lose the foreground before the auto-managed guide / overlay are hidden.
+/// Absorbs transient focus changes (e.g. while a match is loading) so the windows do not flicker.
+const FOREGROUND_LOSS_GRACE: Duration = Duration::from_millis(600);
+/// Consecutive failed Live Client polls (~1.5s apart) tolerated before leaving the in-game state.
+/// The Live Client API is often slow or briefly unavailable right after a match starts.
+const LIVE_POLL_MISS_TOLERANCE: u32 = 3;
 const MODEL_ONNX_FILE: &str = "ppocrv5_mobile_rec.onnx";
 const MODEL_YML_FILE: &str = "ppocrv5_mobile_rec.yml";
 const MODEL_ONNX_URL: &str =
@@ -466,6 +475,8 @@ impl AugmentService {
                 saved_pos,
                 exclude,
                 self.guide_last_expanded_pos.clone(),
+                // User-initiated: activate so the hero search box receives keyboard input.
+                true,
             )?;
         } else {
             hide_guide_window(app);
@@ -796,6 +807,9 @@ impl AugmentService {
         let mut miss_streak = 0_u32;
         let mut overlay_active = false;
         let mut auto_guide_shown = false;
+        let mut guide_fg_lost_since: Option<Instant> = None;
+        let mut ocr_fg_lost_since: Option<Instant> = None;
+        let mut live_miss_streak = 0_u32;
 
         loop {
             let ocr_enabled = self.enabled.load(Ordering::SeqCst);
@@ -815,17 +829,27 @@ impl AugmentService {
                 .as_ref()
                 .and_then(|w| w.is_visible().ok())
                 .unwrap_or(false);
+            // The guide and the auto-shown OCR overlay count as "League still in front"; otherwise
+            // the overlay gaining focus would hide itself and the guide, then reappear on the next
+            // tick. The overlay only counts while auto-shown, so a focused preview does not start OCR.
             #[cfg(windows)]
-            let guide_hwnd = guide_window
-                .as_ref()
-                .and_then(|w| w.hwnd().ok())
-                .map(|h| h.0 as isize);
+            let own_hwnds: Vec<isize> = [
+                guide_window.as_ref(),
+                app.get_webview_window(OVERLAY_WINDOW_LABEL)
+                    .filter(|_| overlay_active)
+                    .as_ref(),
+            ]
+            .into_iter()
+            .flatten()
+            .filter_map(|w| w.hwnd().ok())
+            .map(|h| h.0 as isize)
+            .collect();
             #[cfg(not(windows))]
-            let guide_hwnd: Option<isize> = None;
+            let own_hwnds: Vec<isize> = Vec::new();
 
             let ocr_enabled = self.enabled.load(Ordering::SeqCst);
             let game_rect = find_game_window();
-            let fg = foreground_window_kind(guide_hwnd);
+            let fg = foreground_window_kind(&own_hwnds);
 
             // Poll LCU Champ Select (pure in-memory read) every 400ms so the user's champion
             // guide updates immediately during Champ Select & ARAM bench swaps.
@@ -886,7 +910,15 @@ impl AugmentService {
             if game_rect.is_some() && last_live_poll.elapsed() >= Duration::from_millis(1500) {
                 last_live_poll = Instant::now();
                 let roster = poll_live_roster(&self.live_client).await;
-                let changed = {
+                if roster.is_some() {
+                    live_miss_streak = 0;
+                } else {
+                    live_miss_streak = live_miss_streak.saturating_add(1);
+                }
+                // A single slow/failed poll (common while the match is still starting) must not
+                // flip `live_in_game` off, which would immediately hide the OCR overlay.
+                let tolerate_miss = roster.is_none() && live_miss_streak < LIVE_POLL_MISS_TOLERANCE;
+                let changed = !tolerate_miss && {
                     let mut ui = self.ui.lock().await;
                     let in_game = roster.is_some();
                     let next_me = roster.as_ref().and_then(|r| r.me.clone());
@@ -918,6 +950,7 @@ impl AugmentService {
                     let _ = app.emit("augment-status-changed", &st);
                 }
             } else if game_rect.is_none() {
+                live_miss_streak = 0;
                 let changed = {
                     let mut ui = self.ui.lock().await;
                     let should_clear = !ui.in_champ_select
@@ -970,8 +1003,18 @@ impl AugmentService {
                 let desired_visible = match fg {
                     ForegroundWindowKind::LeagueGame => true,
                     ForegroundWindowKind::LeagueClient => in_champ_select && show_in_champ_select,
-                    ForegroundWindowKind::GuideWindow => auto_guide_shown || guide_visible,
+                    ForegroundWindowKind::OwnWindow => auto_guide_shown || guide_visible,
                     ForegroundWindowKind::Other => false,
+                };
+                // Hide only after League has stayed out of the foreground for the grace period.
+                let hide_now = if desired_visible || !guide_visible {
+                    guide_fg_lost_since = None;
+                    false
+                } else {
+                    guide_fg_lost_since
+                        .get_or_insert_with(Instant::now)
+                        .elapsed()
+                        >= FOREGROUND_LOSS_GRACE
                 };
                 if desired_visible && !guide_visible {
                     if show_guide_window(
@@ -981,6 +1024,8 @@ impl AugmentService {
                         saved_pos,
                         exclude,
                         self.guide_last_expanded_pos.clone(),
+                        // Auto-shown over the game: never take the foreground from League.
+                        false,
                     )
                     .is_ok()
                     {
@@ -988,24 +1033,37 @@ impl AugmentService {
                         let st = self.status(&app).await;
                         let _ = app.emit("augment-status-changed", &st);
                     }
-                } else if !desired_visible && guide_visible {
+                } else if hide_now {
                     hide_guide_window(&app);
                     auto_guide_shown = false;
+                    guide_fg_lost_since = None;
                     let st = self.status(&app).await;
                     let _ = app.emit("augment-status-changed", &st);
                 }
-            } else if !ocr_enabled {
-                auto_guide_shown = false;
+            } else {
+                guide_fg_lost_since = None;
+                if !ocr_enabled {
+                    auto_guide_shown = false;
+                }
             }
 
             // Strictly run screen capture + ONNX OCR ONLY when:
             // 1. OCR is enabled
             // 2. Confirmed in an active League match (`live_in_game`)
-            // 3. League game window exists AND is in the foreground (or user is interacting with guide)
+            // 3. League game window exists AND is in the foreground (or one of our own windows is)
             let game_is_foreground = matches!(
                 fg,
-                ForegroundWindowKind::LeagueGame | ForegroundWindowKind::GuideWindow
+                ForegroundWindowKind::LeagueGame | ForegroundWindowKind::OwnWindow
             );
+            if game_is_foreground {
+                ocr_fg_lost_since = None;
+            } else if overlay_active && ocr_enabled && live_in_game && game_rect.is_some() {
+                // Keep the current overlay (without capturing) during a brief foreground loss.
+                let since = *ocr_fg_lost_since.get_or_insert_with(Instant::now);
+                if since.elapsed() < FOREGROUND_LOSS_GRACE {
+                    continue;
+                }
+            }
             let Some(game_rect) =
                 game_rect.filter(|_| ocr_enabled && live_in_game && game_is_foreground)
             else {
@@ -1013,6 +1071,7 @@ impl AugmentService {
                     hide_overlay(&app);
                     overlay_active = false;
                 }
+                ocr_fg_lost_since = None;
                 last_signature.clear();
                 miss_streak = 0;
                 continue;
@@ -1433,6 +1492,27 @@ fn apply_overlay_native_flags(
     }
 }
 
+/// Shows an augment window without activating it, so the game keeps the foreground.
+/// Must run on the main thread.
+fn show_window_without_activation(window: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    if let Ok(hwnd) = window.hwnd() {
+        show_window_no_activate(hwnd.0 as isize);
+        return;
+    }
+    let _ = window.show();
+}
+
+/// Hides a window shown by either `show_window_without_activation` (native, which Tauri's
+/// visibility state does not track) or Tauri's own `show()`. Must run on the main thread.
+fn hide_window_fully(window: &tauri::WebviewWindow) {
+    let _ = window.hide();
+    #[cfg(windows)]
+    if let Ok(hwnd) = window.hwnd() {
+        hide_window_native(hwnd.0 as isize);
+    }
+}
+
 fn show_overlay_over_game(
     app: &AppHandle,
     rect: GameWindowRect,
@@ -1447,7 +1527,7 @@ fn show_overlay_over_game(
             let _ = window.set_position(PhysicalPosition::new(rect.left, rect.top));
             let _ = window.set_size(PhysicalSize::new(rect.width, rect.height));
             apply_overlay_native_flags(&window, click_through, exclude_from_capture, true);
-            let _ = window.show();
+            show_window_without_activation(&window);
             let _ = window.emit("augment-state-changed", &payload);
         }
     })
@@ -1491,7 +1571,7 @@ pub fn hide_overlay(app: &AppHandle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         if let Some(window) = handle.get_webview_window(OVERLAY_WINDOW_LABEL) {
-            let _ = window.hide();
+            hide_window_fully(&window);
         }
     });
 }
@@ -1529,6 +1609,7 @@ fn show_guide_window(
     saved_pos: Option<(i32, i32)>,
     exclude_from_capture: bool,
     last_expanded_pos: Arc<std::sync::Mutex<Option<(i32, i32)>>>,
+    activate: bool,
 ) -> AppResult<()> {
     let handle = app.clone();
     app.run_on_main_thread(move || {
@@ -1602,7 +1683,12 @@ fn show_guide_window(
                 }
             }
             apply_overlay_native_flags(&window, false, exclude_from_capture, true);
-            let _ = window.show();
+            if activate {
+                let _ = window.show();
+                let _ = window.set_focus();
+            } else {
+                show_window_without_activation(&window);
+            }
         }
     })
     .map_err(|_| AppError::new("Io", "Cannot display hero guide window"))
@@ -1612,7 +1698,7 @@ pub fn hide_guide_window(app: &AppHandle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         if let Some(window) = handle.get_webview_window(GUIDE_WINDOW_LABEL) {
-            let _ = window.hide();
+            hide_window_fully(&window);
         }
     });
 }
