@@ -17,6 +17,7 @@ export interface AugmentServiceStatus {
   clickThrough: boolean;
   excludeFromCapture: boolean;
   showGuideInChampSelect: boolean;
+  autoItemSets: boolean;
   isDarkMode: boolean;
   designTheme: string;
   appearanceMode: string | null;

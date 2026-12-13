@@ -2,6 +2,7 @@ pub mod capture;
 pub mod data;
 pub mod dictionary;
 pub mod geometry;
+pub mod item_sets;
 pub mod ocr;
 
 use crate::{
@@ -79,6 +80,7 @@ pub struct AugmentServiceStatus {
     pub click_through: bool,
     pub exclude_from_capture: bool,
     pub show_guide_in_champ_select: bool,
+    pub auto_item_sets: bool,
     pub is_dark_mode: bool,
     pub design_theme: String,
     pub appearance_mode: Option<String>,
@@ -122,6 +124,7 @@ struct UiRuntime {
     click_through: bool,
     exclude_from_capture: bool,
     show_guide_in_champ_select: bool,
+    auto_item_sets: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -131,6 +134,7 @@ struct AugmentPreferences {
     click_through: bool,
     exclude_from_capture: bool,
     show_guide_in_champ_select: bool,
+    auto_item_sets: bool,
     guide_opacity: f32,
 }
 
@@ -141,6 +145,7 @@ impl Default for AugmentPreferences {
             click_through: true,
             exclude_from_capture: false,
             show_guide_in_champ_select: true,
+            auto_item_sets: true,
             guide_opacity: 0.85,
         }
     }
@@ -182,6 +187,8 @@ pub struct AugmentService {
     data: Mutex<DataRuntime>,
     ui: Mutex<UiRuntime>,
     guide_last_expanded_pos: Arc<std::sync::Mutex<Option<(i32, i32)>>>,
+    item_sets_busy: AtomicBool,
+    item_sets_failed: AtomicBool,
 }
 
 impl AugmentService {
@@ -242,8 +249,11 @@ impl AugmentService {
                 click_through: prefs.click_through,
                 exclude_from_capture: prefs.exclude_from_capture,
                 show_guide_in_champ_select: prefs.show_guide_in_champ_select,
+                auto_item_sets: prefs.auto_item_sets,
             }),
             guide_last_expanded_pos: Arc::new(std::sync::Mutex::new(None)),
+            item_sets_busy: AtomicBool::new(false),
+            item_sets_failed: AtomicBool::new(false),
         })
     }
 
@@ -255,6 +265,7 @@ impl AugmentService {
                 click_through: ui.click_through,
                 exclude_from_capture: ui.exclude_from_capture,
                 show_guide_in_champ_select: ui.show_guide_in_champ_select,
+                auto_item_sets: ui.auto_item_sets,
                 guide_opacity: ui.guide_opacity,
             }
         };
@@ -351,6 +362,7 @@ impl AugmentService {
             click_through: ui.click_through,
             exclude_from_capture: ui.exclude_from_capture,
             show_guide_in_champ_select: ui.show_guide_in_champ_select,
+            auto_item_sets: ui.auto_item_sets,
             is_dark_mode,
             design_theme,
             appearance_mode,
@@ -542,6 +554,95 @@ impl AugmentService {
         Ok(status)
     }
 
+    pub async fn set_auto_item_sets(
+        &self,
+        app: &AppHandle,
+        on: bool,
+    ) -> AppResult<AugmentServiceStatus> {
+        {
+            let mut ui = self.ui.lock().await;
+            ui.auto_item_sets = on;
+        }
+        self.persist_preferences().await;
+        if !on {
+            // Turning the feature off removes our files so the shop stops showing them.
+            if let Err(err) = self.apply_item_sets(app, None).await {
+                let mut ui = self.ui.lock().await;
+                ui.last_error = Some(err.message);
+            }
+        }
+        let status = self.status(app).await;
+        let _ = app.emit("augment-status-changed", &status);
+        Ok(status)
+    }
+
+    /// Writes the champion's builds as shop item sets, or removes ours when `champion` is None.
+    /// Returns how many sets were written.
+    async fn apply_item_sets(&self, app: &AppHandle, champion: Option<&str>) -> AppResult<usize> {
+        let install_dir = tauri::async_runtime::spawn_blocking(crate::lcu::client_install_dir)
+            .await
+            .ok()
+            .flatten()
+            .ok_or_else(|| AppError::new("Unavailable", "League install folder not found"))?;
+        let dir = item_sets::recommended_dir(&install_dir);
+        let sets = match champion {
+            Some(champion) => match self.get_hero_guide(app, Some(champion)).await {
+                Ok(guide) => item_sets::build_item_sets(&guide),
+                // No haidou data for this champion: drop the previous champion's sets.
+                Err(err) if err.code == "InvalidInput" => Vec::new(),
+                Err(err) => return Err(err),
+            },
+            None => Vec::new(),
+        };
+        let count = sets.len();
+        tauri::async_runtime::spawn_blocking(move || item_sets::write_item_sets(&dir, &sets))
+            .await
+            .map_err(|_| AppError::new("Internal", "Item set writer stopped"))?
+            .map_err(|err| AppError::new("Io", &format!("Cannot write item sets: {err}")))?;
+        Ok(count)
+    }
+
+    /// Called from the monitor's LCU poll: writes item sets once per champion in champ select
+    /// (again after an ARAM bench swap). Leaving champ select does not touch the files.
+    async fn sync_item_sets(
+        self: &Arc<Self>,
+        app: &AppHandle,
+        snapshot: &crate::lcu::LcuSnapshot,
+        in_champ_select: bool,
+        applied: &mut Option<ItemSetTarget>,
+        retry_at: &mut Instant,
+    ) {
+        if self.item_sets_failed.swap(false, Ordering::SeqCst) {
+            *applied = None;
+            *retry_at = Instant::now() + Duration::from_secs(5);
+        }
+        let auto_item_sets = self.ui.lock().await.auto_item_sets;
+        let Some(target) = item_set_target(snapshot, in_champ_select, auto_item_sets) else {
+            *applied = None;
+            return;
+        };
+        if applied.as_ref() == Some(&target)
+            || Instant::now() < *retry_at
+            || self.item_sets_busy.swap(true, Ordering::SeqCst)
+        {
+            return;
+        }
+        *applied = Some(target.clone());
+        let svc = Arc::clone(self);
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let champion = match &target {
+                ItemSetTarget::Champion(id) => Some(id.as_str()),
+                ItemSetTarget::Clear => None,
+            };
+            if let Err(err) = svc.apply_item_sets(&app, champion).await {
+                svc.item_sets_failed.store(true, Ordering::SeqCst);
+                svc.ui.lock().await.last_error = Some(err.message);
+            }
+            svc.item_sets_busy.store(false, Ordering::SeqCst);
+        });
+    }
+
     pub async fn list_heroes(&self, app: &AppHandle) -> AppResult<Vec<HeroIndexSummary>> {
         let result = {
             let mut data = self.data.lock().await;
@@ -704,11 +805,12 @@ impl AugmentService {
         let (onnx, yml) = self.ensure_model_downloaded(app).await?;
         let (hero_query, selected_build) = {
             let ui = self.ui.lock().await;
-            let q = champion_override
-                .map(String::from)
-                .or_else(|| ui.manual_champion.clone())
-                .or_else(|| ui.detected_champion.clone());
-            (q, ui.selected_build_key.clone())
+            ocr_hero_query(
+                champion_override,
+                ui.detected_champion.as_deref(),
+                ui.manual_champion.as_deref(),
+                ui.selected_build_key.as_deref(),
+            )
         };
 
         let mut data = self.data.lock().await;
@@ -810,6 +912,8 @@ impl AugmentService {
         let mut guide_fg_lost_since: Option<Instant> = None;
         let mut ocr_fg_lost_since: Option<Instant> = None;
         let mut live_miss_streak = 0_u32;
+        let mut item_set_applied: Option<ItemSetTarget> = None;
+        let mut item_set_retry_at = Instant::now();
 
         loop {
             let ocr_enabled = self.enabled.load(Ordering::SeqCst);
@@ -857,6 +961,14 @@ impl AugmentService {
                 last_lcu_poll = Instant::now();
                 let lcu_snap = app.state::<AppState>().lcu_snapshot().await;
                 let lcu_in_champ_select = lcu_snap.phase.eq_ignore_ascii_case("ChampSelect");
+                self.sync_item_sets(
+                    &app,
+                    &lcu_snap,
+                    lcu_in_champ_select,
+                    &mut item_set_applied,
+                    &mut item_set_retry_at,
+                )
+                .await;
                 if lcu_in_champ_select {
                     let cs_roster = extract_champ_select_roster(&lcu_snap.champ_select);
                     let next_me = cs_roster.as_ref().and_then(|r| r.me.clone());
@@ -1157,6 +1269,55 @@ impl AugmentService {
             }
         }
     }
+}
+
+/// Champion and build used for card recommendations. The guide's hero picker only browses other
+/// champions: in a match the cards always follow the player's own champion, and a build tab
+/// picked while browsing another champion is ignored. The manual pick is used only when no
+/// champion has been detected (e.g. testing outside a match).
+fn ocr_hero_query(
+    champion_override: Option<&str>,
+    detected: Option<&str>,
+    manual: Option<&str>,
+    selected_build: Option<&str>,
+) -> (Option<String>, Option<String>) {
+    if let Some(champion) = champion_override {
+        return (Some(champion.to_string()), selected_build.map(String::from));
+    }
+    match (detected, manual) {
+        (Some(own), Some(_)) => (Some(own.to_string()), None),
+        (Some(own), None) => (Some(own.to_string()), selected_build.map(String::from)),
+        (None, manual) => (manual.map(String::from), selected_build.map(String::from)),
+    }
+}
+
+/// What the shop item set files should hold for the current champ select.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ItemSetTarget {
+    Champion(String),
+    Clear,
+}
+
+fn item_set_target(
+    snapshot: &crate::lcu::LcuSnapshot,
+    in_champ_select: bool,
+    auto_item_sets: bool,
+) -> Option<ItemSetTarget> {
+    if !in_champ_select || !auto_item_sets {
+        return None;
+    }
+    let map_id = snapshot
+        .gameflow
+        .pointer("/map/id")
+        .or_else(|| snapshot.gameflow.pointer("/gameData/queue/mapId"))
+        .and_then(Value::as_u64)?;
+    if map_id != item_sets::ITEM_SET_MAP_ID {
+        // Another map: remove our Howling Abyss sets so they do not show up there.
+        return Some(ItemSetTarget::Clear);
+    }
+    extract_champ_select_roster(&snapshot.champ_select)
+        .and_then(|roster| roster.me)
+        .map(ItemSetTarget::Champion)
 }
 
 struct LiveRoster {
@@ -1861,6 +2022,19 @@ pub async fn set_augment_show_guide_in_champ_select(
 }
 
 #[tauri::command]
+pub async fn set_augment_auto_item_sets(
+    window: tauri::WebviewWindow,
+    state: State<'_, AppState>,
+    on: bool,
+) -> AppResult<AugmentServiceStatus> {
+    guard_main_window(&window)?;
+    state
+        .augment
+        .set_auto_item_sets(window.app_handle(), on)
+        .await
+}
+
+#[tauri::command]
 pub async fn set_augment_click_through(
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
@@ -1970,6 +2144,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn ocr_follows_own_champion_while_guide_browses_another() {
+        let q = |o, d, m, b| ocr_hero_query(o, d, m, b);
+        let own = |c: &str, b: Option<&str>| (Some(c.to_string()), b.map(String::from));
+        // Browsing a teammate in the guide: cards stay on our champion, teammate's tab ignored.
+        assert_eq!(
+            q(None, Some("96"), Some("jinx"), Some("crit")),
+            own("96", None)
+        );
+        // Following our own champion: the picked build tab applies.
+        assert_eq!(q(None, Some("96"), None, Some("ap")), own("96", Some("ap")));
+        // Nothing detected (testing outside a match): the manual pick is used.
+        assert_eq!(
+            q(None, None, Some("jinx"), Some("crit")),
+            own("jinx", Some("crit"))
+        );
+        assert_eq!(q(None, None, None, None), (None, None));
+        // An explicit test-image champion always wins.
+        assert_eq!(
+            q(Some("ahri"), Some("96"), Some("jinx"), None),
+            own("ahri", None)
+        );
+    }
+
+    #[test]
     fn preferences_round_trip_and_clamp_opacity() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("augment/preferences.json");
@@ -1978,6 +2176,7 @@ mod tests {
         assert!(defaults.click_through);
         assert!(!defaults.exclude_from_capture);
         assert!(defaults.show_guide_in_champ_select);
+        assert!(defaults.auto_item_sets);
         assert!((defaults.guide_opacity - 0.85).abs() < 1e-6);
 
         let custom = AugmentPreferences {
@@ -1985,6 +2184,7 @@ mod tests {
             click_through: false,
             exclude_from_capture: true,
             show_guide_in_champ_select: false,
+            auto_item_sets: false,
             guide_opacity: 2.5,
         };
         write_preferences(&path, &custom);
@@ -1993,6 +2193,7 @@ mod tests {
         assert!(!loaded.click_through);
         assert!(loaded.exclude_from_capture);
         assert!(!loaded.show_guide_in_champ_select);
+        assert!(!loaded.auto_item_sets);
         assert!((loaded.guide_opacity - 1.0).abs() < 1e-6);
     }
 

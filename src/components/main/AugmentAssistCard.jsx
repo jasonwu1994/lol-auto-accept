@@ -140,10 +140,23 @@ function AugmentAssistCard() {
     }
   };
 
+  const handleToggleAutoItemSets = async checked => {
+    setError(null);
+    setStatus(prev => (prev ? {...prev, autoItemSets: checked} : prev));
+    try {
+      const next = await augmentApi.setAutoItemSets(checked);
+      setStatus(next);
+    } catch (err) {
+      setError(err?.message ?? String(err));
+      augmentApi.getStatus().then(setStatus).catch(() => {});
+    }
+  };
+
   const enabled = Boolean(status?.enabled);
   const clickThrough = status?.clickThrough ?? true;
   const captureVisible = !(status?.excludeFromCapture ?? false);
   const showGuideInChampSelect = status?.showGuideInChampSelect ?? true;
+  const autoItemSets = status?.autoItemSets ?? true;
   const apiIncompatible = Boolean(status?.apiIncompatible);
 
   const downloadPercent =
@@ -270,6 +283,24 @@ function AugmentAssistCard() {
               aria-label={t('main.augmentAssist.showGuideInChampSelect')}
               checked={showGuideInChampSelect}
               onChange={handleToggleChampSelectGuide}
+            />
+          </div>
+
+          <div className="augment-home-pref">
+            <label htmlFor="augment-auto-item-sets-btn">
+              {t('main.augmentAssist.autoItemSets')}
+            </label>
+            <HelpBadge
+              label={t('main.augmentAssist.autoItemSetsHelpLabel')}
+              title={t('main.augmentAssist.autoItemSets')}
+              lines={[t('main.augmentAssist.autoItemSetsHelp1')]}
+            />
+            <Switch
+              id="augment-auto-item-sets-btn"
+              size="small"
+              aria-label={t('main.augmentAssist.autoItemSets')}
+              checked={autoItemSets}
+              onChange={handleToggleAutoItemSets}
             />
           </div>
 

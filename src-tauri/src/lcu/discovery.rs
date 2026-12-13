@@ -1,4 +1,7 @@
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, RefreshKind, System, UpdateKind};
 
@@ -123,6 +126,41 @@ pub(super) fn discover() -> AppResult<Option<Credentials>> {
         ));
     }
     Ok(found.pop())
+}
+
+/// Install directory of the running League client (the folder holding `LeagueClientUx.exe`).
+/// Only identified client processes are inspected; disks are never scanned.
+pub fn client_install_dir() -> Option<PathBuf> {
+    let mut system = System::new_with_specifics(
+        RefreshKind::nothing().with_processes(ProcessRefreshKind::nothing()),
+    )
+    .ok()?;
+    let candidates: Vec<_> = system
+        .processes()
+        .iter()
+        .filter_map(|(pid, process)| {
+            let name = process.name().to_string_lossy();
+            name.eq_ignore_ascii_case("LeagueClientUx.exe")
+                .then_some(*pid)
+        })
+        .collect();
+    if candidates.is_empty() {
+        return None;
+    }
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&candidates),
+        true,
+        ProcessRefreshKind::nothing().with_exe(UpdateKind::Always),
+    );
+    let mut dirs: Vec<PathBuf> = candidates
+        .iter()
+        .filter_map(|pid| system.process(*pid))
+        .filter_map(|process| process.exe().and_then(Path::parent).map(Path::to_path_buf))
+        .collect();
+    dirs.sort();
+    dirs.dedup();
+    // Ambiguous (several clients from different folders): write nothing.
+    if dirs.len() == 1 { dirs.pop() } else { None }
 }
 
 pub fn legacy_app_running() -> bool {

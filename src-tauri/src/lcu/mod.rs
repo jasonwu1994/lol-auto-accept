@@ -20,7 +20,7 @@ use crate::{
 };
 use transport::Transport;
 
-pub use discovery::legacy_app_running;
+pub use discovery::{client_install_dir, legacy_app_running};
 
 #[derive(Clone, Debug)]
 pub enum ReadOperation {

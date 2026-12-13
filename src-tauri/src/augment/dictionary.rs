@@ -706,6 +706,24 @@ pub fn normalize_zh(input: &str) -> String {
     out
 }
 
+/// Converts upstream Simplified Chinese labels (build and special-play names) to zh_TW for
+/// display, keeping ASCII and case as-is. Character-level only; covers the glyphs used in
+/// haidou build titles.
+pub fn to_zh_tw_display(input: &str) -> String {
+    input
+        .chars()
+        .map(|ch| match ch {
+            // Correct in Traditional already: the OCR fold would turn 小丑 into 小醜.
+            '丑' => '丑',
+            '们' => '們',
+            '泪' => '淚',
+            '晕' => '暈',
+            '亚' => '亞',
+            _ => fold_cjk_char(ch),
+        })
+        .collect()
+}
+
 /// Folds common Traditional variants and Simplified twin glyphs (frequently emitted by
 /// bilingual PP-OCRv5 models on stylized game fonts) to standard zh_TW forms.
 fn fold_cjk_char(ch: char) -> char {

@@ -1,4 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {flushSync} from 'react-dom';
 import {getCurrentWindow} from '@tauri-apps/api/window';
 import {augmentApi} from './api';
 import {useSyncAppTheme} from './useSyncAppTheme';
@@ -134,7 +135,10 @@ export default function AugmentGuidePanel() {
   } | null>(null);
 
   const activeChampion = status?.manualChampion || status?.detectedChampion || null;
-  const collapsed = status?.guideCollapsed ?? false;
+  // Set while a collapse/expand request is in flight, so the content switches before the
+  // backend resizes the window instead of after the status round-trip.
+  const [collapsedOverride, setCollapsedOverride] = useState<boolean | null>(null);
+  const collapsed = collapsedOverride ?? status?.guideCollapsed ?? false;
 
   useSyncAppTheme(status);
 
@@ -340,10 +344,14 @@ export default function AugmentGuidePanel() {
   }, [pickerTab, pickerHeroes]);
 
   const handleToggleCollapse = (nextCollapsed: boolean) => {
+    // Commit the new layout first: otherwise the collapsed avatar (sized to the window) is
+    // stretched across the expanded window until the new status arrives.
+    flushSync(() => setCollapsedOverride(nextCollapsed));
     augmentApi
       .setGuideWindow(true, nextCollapsed)
       .then(st => setStatus(st))
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setCollapsedOverride(null));
   };
 
   const handleOpacityChange = (nextOpacity: number) => {
@@ -772,6 +780,11 @@ export default function AugmentGuidePanel() {
                   <div className="guide-build-tab-wr">
                     勝率 <strong>{fmtPct(b.winRate)}</strong>
                   </div>
+                  {b.sampleCount > 0 && (
+                    <div className="guide-build-tab-wr">
+                      場次 <strong>{fmtSamples(b.sampleCount)}</strong>
+                    </div>
+                  )}
                 </button>
               );
             })}

@@ -28,6 +28,8 @@ export const augmentApi = {
     invoke<AugmentServiceStatus>('set_augment_exclude_capture', {exclude}),
   setShowGuideInChampSelect: (show: boolean) =>
     invoke<AugmentServiceStatus>('set_augment_show_guide_in_champ_select', {show}),
+  setAutoItemSets: (on: boolean) =>
+    invoke<AugmentServiceStatus>('set_augment_auto_item_sets', {on}),
   hideOverlay: () => invoke<void>('hide_augment_overlay'),
   downloadModel: () => invoke<AugmentServiceStatus>('download_augment_model'),
   listHeroes: () => invoke<HeroIndexSummary[]>('list_augment_heroes'),
