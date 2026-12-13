@@ -12,12 +12,16 @@ export interface AugmentServiceStatus {
   selectedBuildKey: string | null;
   overlayVisible: boolean;
   guideVisible: boolean;
+  /** Opened from the main window: shows every enabled panel, in or out of a game. */
+  guideManualOpen: boolean;
   guideCollapsed: boolean;
   guideOpacity: number;
   clickThrough: boolean;
   excludeFromCapture: boolean;
   showGuideInChampSelect: boolean;
   autoItemSets: boolean;
+  /** Floating-window panels that have content right now. */
+  overlayAvailablePanels: string[];
   isDarkMode: boolean;
   designTheme: string;
   appearanceMode: string | null;
@@ -138,6 +142,8 @@ export interface HeroGuidePayload {
   specialPlaySubtitle: string;
   specialPlays: LocalizedSpecialPlay[];
   combinations: GuideCombinationRow[];
+  /** No usable build or augment data upstream for this champion; the rest is still shown. */
+  heroDataMissing?: boolean;
 }
 
 export interface ModelDownloadProgress {

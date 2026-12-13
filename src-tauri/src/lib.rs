@@ -12,6 +12,7 @@ pub mod lcu;
 mod live;
 pub mod match_history;
 mod online_count;
+pub mod overlay;
 mod topmost;
 mod updater;
 use error::{AppError, AppResult};
@@ -47,6 +48,12 @@ impl AppState {
             return (cfg.is_dark_mode, cfg.design_theme, cfg.appearance_mode);
         }
         (true, "default".into(), None)
+    }
+    pub(crate) fn overlay_config(&self) -> overlay::OverlayConfig {
+        self.config
+            .lock()
+            .map(|store| store.get().overlay)
+            .unwrap_or_default()
     }
     pub(crate) async fn lcu_snapshot(&self) -> lcu::LcuSnapshot {
         self.lcu.snapshot().await

@@ -11,8 +11,12 @@ function dispatchChanged(type,data) {
   previous[type]=serialized;
   store.dispatch({type,data});
 }
-export function applySnapshot(value) {
-    trackOperation(value);
+/**
+ * `mainWindow: false` is the floating window: it shares the game state but leaves
+ * operation tracking and the match-history session to the main window.
+ */
+export function applySnapshot(value, {mainWindow = true} = {}) {
+    if(mainWindow)trackOperation(value);
 
     dispatchChanged('change-sessionIdentity',{connectionGeneration:value.connectionGeneration,sessionKey:value.sessionKey});
     const configEnvelope=JSON.stringify({config:value.config,configRevision:value.configRevision});
@@ -38,5 +42,5 @@ export function applySnapshot(value) {
       aramPreferences:value.aramPreferences,
     });
     dispatchChanged('change-lobby-members',value.lobbyMembers?.players ?? {});
-    matchHistoryLifecycle.observe(value);
+    if(mainWindow)matchHistoryLifecycle.observe(value);
 }

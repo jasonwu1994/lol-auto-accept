@@ -3,7 +3,6 @@ import {connect} from "react-redux";
 import withErrorBoundary from "./error/withErrorBoundary";
 import {Tabs} from './common/Controls';
 import {useTranslation} from 'react-i18next';
-import {trackEvent} from './GoogleAnalytics';
 import ChampionsBalance from "./ARAM/ChampionsBalance";
 import ChampionsPick from "./ARAM/ChampionsPick";
 

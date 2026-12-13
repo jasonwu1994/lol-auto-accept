@@ -110,13 +110,6 @@
       "statusDownloading": "Preparing model…",
       "statusDownloadingPercent": "Preparing model {{percent}}%",
       "statusIncompatible": "Upstream API incompatible",
-      "openGuide": "Open floating guide",
-      "closeGuide": "Close floating guide",
-      "showGuideInChampSelect": "Show during champ select",
-      "showGuideInChampSelectHelpLabel": "Show during champ select help",
-      "showGuideInChampSelectHelp1": "Controls whether the side hero guide appears automatically during Champion Select.",
-      "showGuideInChampSelectHelp2": "• On: shows your champion's builds and augment picks while still in Champion Select.",
-      "showGuideInChampSelectHelp3": "• Off: stays hidden during Champion Select and only appears once you enter the game.",
       "autoItemSets": "Auto item sets",
       "autoItemSetsHelpLabel": "Auto item sets help",
       "autoItemSetsHelp1": "When your champion is set in a Howling Abyss champ select, writes one recommended item set named after the champion to the in-game shop, listing each build's final six items and each special play.",
@@ -240,5 +233,67 @@
     "damage": "Damage",
     "currentChampion": "Now",
     "currentChampionTitle": "Champion this player has in the current game"
+  },
+  "overlay": {
+    "panels": {
+      "augment": "Mayhem builds",
+      "duo": "Duo",
+      "aram": "ARAM",
+      "recent": "Recent"
+    },
+    "when": {
+      "augment": "When Mayhem assist is on",
+      "duo": "Champ select and in game",
+      "aram": "ARAM champ select and games",
+      "recent": "In champ select and in game"
+    },
+    "shell": {
+      "title": "In-game overlay",
+      "tabs": "Overlay tabs",
+      "drag": "Drag to move the window",
+      "opacity": "Opacity {{value}}% (collapsed and expanded)",
+      "opacityLabel": "Adjust opacity",
+      "collapse": "Collapse to an icon (turn it off in the main window)",
+      "expand": "Expand the overlay",
+      "emptyTitle": "No tab to show right now",
+      "emptyHint": "Pick the tabs to show under \"In-game overlay\" in the main window."
+    },
+    "settings": {
+      "title": "In-game overlay",
+      "enable": "Enable the in-game overlay",
+      "description": "Shows the tabs you pick on the left of the screen during champ select and games, so you do not have to switch windows. Set the game to Borderless.",
+      "panels": "Overlay tabs",
+      "showPanel": "Show {{panel}} in the overlay",
+      "drag": "Drag {{panel}} to reorder; use arrow keys when focused",
+      "showInChampSelect": "Show during champ select",
+      "showInChampSelectHelpLabel": "About showing during champ select",
+      "showInChampSelectHelp1": "• On: the overlay appears over the client during champ select.",
+      "showInChampSelectHelp2": "• Off: it waits until the game itself starts.",
+      "open": "Open the overlay",
+      "close": "Close the overlay",
+      "openHint": "Opened by hand, it shows every tab you picked, even outside a game."
+    },
+    "duo": {
+      "picking": "Picking",
+      "empty": "Premade groups appear once champ select or the game starts.",
+      "emptyChampSelect": "Champ select hides who the other players are; premade groups appear once the game starts."
+    },
+    "aram": {
+      "pickOutside": "Champions can be swapped only during champ select; in game, see Balance.",
+      "benchEmpty": "The bench is empty.",
+      "teammates": "Teammates' champions",
+      "balanceVersion": "Balance {{version}}",
+      "balanceOutside": "This game's champions are listed during champ select and games; you can also search below.",
+      "search": "Search champion balance",
+      "noMatch": "No matching champion",
+      "noChanges": "No changes"
+    },
+    "recent": {
+      "gameTitle": "Game {{n}}",
+      "you": "You",
+      "empty": "Once champ select or the game starts, players you met recently in this game are listed here.",
+      "none": "None of this game’s players were in your last {{count}} games.",
+      "noneChampSelect": "None of the teammates shown were in your last {{count}} games; everyone is checked again once the game starts."
+    }
   }
 }

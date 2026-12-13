@@ -14,6 +14,14 @@ fn guard(window: &tauri::WebviewWindow) -> AppResult<()> {
         Err(AppError::new("Unauthorized", "Unknown window"))
     }
 }
+/// Commands the floating window's panels (Duo, ARAM, Recent) use as well as the main window.
+fn guard_panel(window: &tauri::WebviewWindow) -> AppResult<()> {
+    if matches!(window.label(), "main" | crate::augment::GUIDE_WINDOW_LABEL) {
+        Ok(())
+    } else {
+        Err(AppError::new("Unauthorized", "Unknown window"))
+    }
+}
 fn lock_error() -> AppError {
     AppError::new("Internal", "Storage unavailable")
 }
@@ -35,7 +43,7 @@ pub async fn bootstrap(
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
 ) -> AppResult<Value> {
-    guard(&window)?;
+    guard_panel(&window)?;
     let snapshot = state.snapshot().await?;
     crate::desktop::schedule_topmost_update(window.app_handle());
     Ok(snapshot)
@@ -102,7 +110,7 @@ pub async fn get_current_summoner(
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
 ) -> AppResult<Value> {
-    guard(&window)?;
+    guard_panel(&window)?;
     state.query(ReadOperation::CurrentSummoner).await
 }
 #[tauri::command]
@@ -110,7 +118,7 @@ pub async fn get_lobby_members(
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
 ) -> AppResult<Value> {
-    guard(&window)?;
+    guard_panel(&window)?;
     state.query(ReadOperation::LobbyMembers).await
 }
 #[tauri::command]
@@ -118,7 +126,7 @@ pub async fn get_pickable_champion_ids(
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
 ) -> AppResult<Value> {
-    guard(&window)?;
+    guard_panel(&window)?;
     state.query(ReadOperation::PickableChampions).await
 }
 #[tauri::command]
@@ -126,7 +134,7 @@ pub async fn get_subset_champion_ids(
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
 ) -> AppResult<Value> {
-    guard(&window)?;
+    guard_panel(&window)?;
     state.query(ReadOperation::SubsetChampions).await
 }
 #[tauri::command]
@@ -135,7 +143,7 @@ pub async fn get_summoners_by_id(
     state: State<'_, AppState>,
     summoner_id: String,
 ) -> AppResult<Value> {
-    guard(&window)?;
+    guard_panel(&window)?;
     state.query(ReadOperation::SummonersById(summoner_id)).await
 }
 #[tauri::command]
@@ -144,7 +152,7 @@ pub async fn get_summoner_by_puuid(
     state: State<'_, AppState>,
     puuid: String,
 ) -> AppResult<Value> {
-    guard(&window)?;
+    guard_panel(&window)?;
     state.query(ReadOperation::SummonerByPuuid(puuid)).await
 }
 #[tauri::command]
@@ -153,7 +161,7 @@ pub async fn get_history_game(
     state: State<'_, AppState>,
     game_id: String,
 ) -> AppResult<Value> {
-    guard(&window)?;
+    guard_panel(&window)?;
     state.query(ReadOperation::HistoryGame(game_id)).await
 }
 #[tauri::command]
@@ -163,7 +171,7 @@ pub async fn get_player_matches(
     puuid: String,
     count: u32,
 ) -> AppResult<Value> {
-    guard(&window)?;
+    guard_panel(&window)?;
     state
         .query(ReadOperation::PlayerMatches { puuid, count })
         .await
@@ -171,7 +179,7 @@ pub async fn get_player_matches(
 
 #[tauri::command]
 pub async fn get_live_players(window: tauri::WebviewWindow) -> AppResult<Value> {
-    guard(&window)?;
+    guard_panel(&window)?;
     crate::live::read_players().await
 }
 #[tauri::command]
@@ -203,7 +211,7 @@ pub async fn get_current_summoner_matches(
     beg_index: u32,
     end_index: u32,
 ) -> AppResult<Value> {
-    guard(&window)?;
+    guard_panel(&window)?;
     state
         .query(ReadOperation::Matches {
             begin: beg_index,
@@ -224,7 +232,7 @@ pub async fn get_champions_balance(
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
 ) -> AppResult<Value> {
-    guard(&window)?;
+    guard_panel(&window)?;
     state.external.balance().await
 }
 #[tauri::command]
@@ -259,7 +267,7 @@ pub async fn get_champions(
     state: State<'_, AppState>,
     locale: String,
 ) -> AppResult<Value> {
-    guard(&window)?;
+    guard_panel(&window)?;
     state.external.champions(&locale).await
 }
 #[tauri::command]
@@ -269,7 +277,7 @@ pub async fn get_champion_icon(
     champion_id: u32,
     refresh: bool,
 ) -> AppResult<crate::champion_icons::ChampionIcon> {
-    guard(&window)?;
+    guard_panel(&window)?;
     state.champion_icons.get(champion_id, refresh).await
 }
 #[tauri::command]
@@ -297,7 +305,7 @@ pub async fn swap_bench_champion(
     connection_generation: u64,
     session_key: String,
 ) -> AppResult<Value> {
-    guard(&window)?;
+    guard_panel(&window)?;
     state
         .lcu
         .swap_bench(champion_id, connection_generation, &session_key)
@@ -311,7 +319,7 @@ pub async fn pick_subset_champion(
     connection_generation: u64,
     session_key: String,
 ) -> AppResult<Value> {
-    guard(&window)?;
+    guard_panel(&window)?;
     state
         .lcu
         .pick_subset(champion_id, connection_generation, &session_key)
@@ -325,7 +333,7 @@ pub async fn set_aram_preferences(
     connection_generation: u64,
     session_key: String,
 ) -> AppResult<Value> {
-    guard(&window)?;
+    guard_panel(&window)?;
     state
         .lcu
         .set_aram_preferences(champion_ids, connection_generation, &session_key)
@@ -354,7 +362,7 @@ pub fn history_save_games(
     owner_puuid: String,
     games: Vec<Value>,
 ) -> AppResult<usize> {
-    guard(&window)?;
+    guard_panel(&window)?;
     state
         .history
         .lock()
@@ -368,7 +376,7 @@ pub fn history_list_games(
     owner_puuid: String,
     limit: u32,
 ) -> AppResult<Vec<Value>> {
-    guard(&window)?;
+    guard_panel(&window)?;
     state
         .history
         .lock()
@@ -383,7 +391,7 @@ pub fn history_trim(
     owner_puuid: String,
     retain_count: u32,
 ) -> AppResult<usize> {
-    guard(&window)?;
+    guard_panel(&window)?;
     state
         .history
         .lock()
@@ -435,7 +443,7 @@ pub fn history_existing_game_ids(
     owner_puuid: String,
     game_ids: Vec<String>,
 ) -> AppResult<Vec<String>> {
-    guard(&window)?;
+    guard_panel(&window)?;
     let mut ids: Vec<_> = state
         .history
         .lock()

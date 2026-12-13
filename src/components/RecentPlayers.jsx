@@ -35,7 +35,7 @@ function RecentPlayers(props) {
                 if (!teamParticipants.length) return null;
                 return <tbody key={team.teamId}>
                   <PlayerSectionTitle columns={7} team={team.teamId === 100 ? 'teamOne' : team.teamId === 200 ? 'teamTwo' : undefined}>{t(team.teamId === 100 ? 'common.teamOne' : team.teamId === 200 ? 'common.teamTwo' : 'common.unknownTeam')} {recentTeamResult(team.win)}</PlayerSectionTitle>
-                  {teamParticipants.map(participant => <TeamMember key={participant.player.puuid} participant={participant} currentChampionId={currentChampions.get(participant.player.puuid)}/>)}
+                  {teamParticipants.map((participant, index) => <TeamMember key={participant.player?.puuid ?? index} participant={participant} currentChampionId={currentChampions.get(participant.player?.puuid)}/>)}
                 </tbody>;
               })}
             </PlayerTable>
@@ -49,7 +49,9 @@ function RecentPlayers(props) {
 const TeamMember = ({participant, currentChampionId}) => {
   useChampionData();
   const {t} = useTranslation();
-  const {player = {}, championId, stats = {}} = participant;
+  const player = participant.player ?? {};
+  const stats = participant.stats ?? {};
+  const {championId} = participant;
   const name = player.gameName || player.summonerName || t('common.unknown');
   return <tr>
     <td><ChampionImage width={30} height={30} championId={championId}/></td>

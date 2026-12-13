@@ -103,7 +103,7 @@ const MyLayout = ({children}) => {
     const checkForNewVersion = () => {
       ApiUtils.getLatestRelease().then(data=>({data}))
         .then(response => {
-          setIsNewVersionAvailable(isNewerVersion(_package.version,response.data.tag_name) === true);
+          setIsNewVersionAvailable(isNewerVersion(_package.version,response.data?.tag_name) === true);
         })
         .catch(error => {
           console.error('Error fetching latest release:', error);

@@ -1,0 +1,106 @@
+/* Main-window controls of the floating window: the settings card and the page pin button. */
+
+/* Beside the ARAM Mayhem card; both take the row's height. */
+.panel-grid > .overlay-settings-panel {
+  align-self: stretch;
+}
+
+.overlay-panel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.overlay-panel-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.overlay-panel-item.is-off .overlay-panel-item-text {
+  opacity: 0.6;
+}
+
+.overlay-panel-item-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  cursor: pointer;
+}
+
+.overlay-panel-item-text strong {
+  font-size: 13px;
+}
+
+.overlay-panel-item-text span {
+  color: var(--text-muted, var(--muted));
+  font-size: 12px;
+}
+
+/* Drag sorting, same feel as the page list in the sidebar (see useDragSort). */
+.overlay-panel-item {
+  position: relative;
+  transition: transform 240ms cubic-bezier(.22, 1, .36, 1), background-color 180ms ease, box-shadow 240ms ease;
+  will-change: transform;
+}
+
+.overlay-panel-item.is-dragging,
+.overlay-panel-item.is-settling {
+  z-index: 2;
+  background: var(--surface-raised, var(--surface));
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .25), inset 0 0 0 1px var(--accent-border);
+}
+
+.overlay-panel-item.is-dragging,
+.overlay-panel-list[data-just-sorted] .overlay-panel-item {
+  transition: none;
+}
+
+.overlay-sort-handle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 32px;
+  margin-left: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-faint, var(--muted));
+  cursor: grab;
+  touch-action: none;
+}
+
+.overlay-sort-handle:hover:not(:disabled) {
+  color: var(--accent-text);
+  background: var(--nav-active, var(--accent-soft));
+}
+
+.overlay-sort-handle:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.overlay-sort-handle:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+.overlay-panel-list[data-dragging],
+.overlay-panel-list[data-dragging] .overlay-sort-handle {
+  cursor: grabbing;
+}
+
+.overlay-setting-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+

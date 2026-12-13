@@ -1,7 +1,7 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ProgressBar} from '@heroui/react';
-import {Button, Switch} from '../common/Controls';
+import {Switch} from '../common/Controls';
 import withErrorBoundary from '../error/withErrorBoundary';
 import {augmentApi} from '../../features/augment-ocr/api';
 import {HelpBadge} from '../../features/augment-ocr/HelpBadge';
@@ -12,7 +12,6 @@ function AugmentAssistCard() {
   const [heroes, setHeroes] = useState([]);
   const [downloadProgress, setDownloadProgress] = useState(null);
   const [enableBusy, setEnableBusy] = useState(false);
-  const [guideBusy, setGuideBusy] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -89,21 +88,6 @@ function AugmentAssistCard() {
     }
   };
 
-  const handleToggleGuide = async () => {
-    if (guideBusy) return;
-    setGuideBusy(true);
-    setError(null);
-    const nextVisible = !(status?.guideVisible ?? false);
-    try {
-      const next = await augmentApi.setGuideWindow(nextVisible, false);
-      setStatus(next);
-    } catch (err) {
-      setError(err?.message ?? String(err));
-    } finally {
-      setGuideBusy(false);
-    }
-  };
-
   const handleToggleClickThrough = async checked => {
     setError(null);
     setStatus(prev => (prev ? {...prev, clickThrough: checked} : prev));
@@ -128,18 +112,6 @@ function AugmentAssistCard() {
     }
   };
 
-  const handleToggleChampSelectGuide = async checked => {
-    setError(null);
-    setStatus(prev => (prev ? {...prev, showGuideInChampSelect: checked} : prev));
-    try {
-      const next = await augmentApi.setShowGuideInChampSelect(checked);
-      setStatus(next);
-    } catch (err) {
-      setError(err?.message ?? String(err));
-      augmentApi.getStatus().then(setStatus).catch(() => {});
-    }
-  };
-
   const handleToggleAutoItemSets = async checked => {
     setError(null);
     setStatus(prev => (prev ? {...prev, autoItemSets: checked} : prev));
@@ -155,7 +127,6 @@ function AugmentAssistCard() {
   const enabled = Boolean(status?.enabled);
   const clickThrough = status?.clickThrough ?? true;
   const captureVisible = !(status?.excludeFromCapture ?? false);
-  const showGuideInChampSelect = status?.showGuideInChampSelect ?? true;
   const autoItemSets = status?.autoItemSets ?? true;
   const apiIncompatible = Boolean(status?.apiIncompatible);
 
@@ -251,41 +222,7 @@ function AugmentAssistCard() {
       <div className="panel-divider"/>
 
       <div className="augment-home-footer">
-        <div className="augment-home-actions">
-          <Button
-            type={status?.guideVisible ? undefined : 'primary'}
-            disabled={guideBusy}
-            onClick={handleToggleGuide}
-          >
-            {status?.guideVisible
-              ? t('main.augmentAssist.closeGuide')
-              : t('main.augmentAssist.openGuide')}
-          </Button>
-        </div>
-
         <div className="augment-home-prefs">
-          <div className="augment-home-pref">
-            <label htmlFor="augment-champ-select-guide-btn">
-              {t('main.augmentAssist.showGuideInChampSelect')}
-            </label>
-            <HelpBadge
-              label={t('main.augmentAssist.showGuideInChampSelectHelpLabel')}
-              title={t('main.augmentAssist.showGuideInChampSelect')}
-              lines={[
-                t('main.augmentAssist.showGuideInChampSelectHelp1'),
-                t('main.augmentAssist.showGuideInChampSelectHelp2'),
-                t('main.augmentAssist.showGuideInChampSelectHelp3'),
-              ]}
-            />
-            <Switch
-              id="augment-champ-select-guide-btn"
-              size="small"
-              aria-label={t('main.augmentAssist.showGuideInChampSelect')}
-              checked={showGuideInChampSelect}
-              onChange={handleToggleChampSelectGuide}
-            />
-          </div>
-
           <div className="augment-home-pref">
             <label htmlFor="augment-auto-item-sets-btn">
               {t('main.augmentAssist.autoItemSets')}
@@ -293,6 +230,7 @@ function AugmentAssistCard() {
             <HelpBadge
               label={t('main.augmentAssist.autoItemSetsHelpLabel')}
               title={t('main.augmentAssist.autoItemSets')}
+              align="left"
               lines={[t('main.augmentAssist.autoItemSetsHelp1')]}
             />
             <Switch
@@ -311,6 +249,7 @@ function AugmentAssistCard() {
             <HelpBadge
               label={t('main.augmentAssist.clickThroughHelpLabel')}
               title={t('main.augmentAssist.clickThrough')}
+              align="left"
               lines={[
                 t('main.augmentAssist.clickThroughHelp1'),
                 t('main.augmentAssist.clickThroughHelp2'),
@@ -333,7 +272,7 @@ function AugmentAssistCard() {
             <HelpBadge
               label={t('main.augmentAssist.captureVisibleHelpLabel')}
               title={t('main.augmentAssist.captureVisible')}
-              align="right"
+              align="left"
               lines={[
                 t('main.augmentAssist.captureVisibleHelp1'),
                 t('main.augmentAssist.captureVisibleHelp2'),

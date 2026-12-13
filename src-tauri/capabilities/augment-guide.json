@@ -1,6 +1,6 @@
 {
   "identifier": "augment-guide",
-  "description": "Collapsible left-side Haidou hero guide drawer",
+  "description": "Floating in-game window: hero guide, Duo, ARAM and Recent panels",
   "windows": [
     "augment-guide"
   ],
@@ -8,6 +8,7 @@
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "core:window:allow-start-dragging",
-    "allow-augment-guide"
+    "allow-augment-guide",
+    "allow-overlay-panels"
   ]
 }

@@ -70,9 +70,10 @@ function About(props) {
     ApiUtils.getLatestRelease().then(data=>({data}))
       .then(response => {
         if (!active) return;
-        setLatestVersion(response.data.tag_name);
-        if(isNewerVersion(_package.version,response.data.tag_name))trackEvent('update_prompt_viewed',{target:'release'});
-        setReleaseUrl(response.data.html_url);
+        const tag = typeof response.data?.tag_name === 'string' ? response.data.tag_name : null;
+        setLatestVersion(tag);
+        if(tag && isNewerVersion(_package.version,tag))trackEvent('update_prompt_viewed',{target:'release'});
+        setReleaseUrl(typeof response.data?.html_url === 'string' ? response.data.html_url : '');
       })
       .catch(error => {
         if (!active) return;

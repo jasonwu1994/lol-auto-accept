@@ -1,8 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {flushSync} from 'react-dom';
-import {getCurrentWindow} from '@tauri-apps/api/window';
 import {augmentApi} from './api';
-import {useSyncAppTheme} from './useSyncAppTheme';
 import type {
   AugmentServiceStatus,
   GuideAugmentRow,
@@ -21,8 +18,6 @@ interface PendingHeroInfo {
   name: string;
   iconUrl?: string;
 }
-
-const OPACITY_STORAGE_KEY = 'lol-augment-guide-opacity';
 
 const HERO_TIER_ORDER: Record<string, number> = {
   'S+': 0,
@@ -47,19 +42,6 @@ function compareHeroesByTierAndWinRate(a: HeroIndexSummary, b: HeroIndexSummary)
     b.winRate - a.winRate ||
     a.rank - b.rank
   );
-}
-
-function readSavedOpacity(): number {
-  try {
-    const raw = localStorage.getItem(OPACITY_STORAGE_KEY);
-    if (raw) {
-      const parsed = Number.parseFloat(raw);
-      if (!Number.isNaN(parsed)) return Math.min(1, Math.max(0.25, parsed));
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return 0.85;
 }
 
 function rarityLabel(rarity: string): string {
@@ -103,8 +85,8 @@ function matchHeroKey(hero: HeroIndexSummary, key: string): boolean {
   );
 }
 
-export default function AugmentGuidePanel() {
-  const [status, setStatus] = useState<AugmentServiceStatus | null>(null);
+/** The hero guide panel of the floating window; the window shell owns the augment status. */
+export default function AugmentGuidePanel({status}: {status: AugmentServiceStatus | null}) {
   const [guide, setGuide] = useState<HeroGuidePayload | null>(null);
   const [heroes, setHeroes] = useState<HeroIndexSummary[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -115,7 +97,6 @@ export default function AugmentGuidePanel() {
   const [rarityFilter, setRarityFilter] = useState<RarityFilter>('all');
   const [sortBy, setSortBy] = useState<SortMetric>('winRate');
   const [tipsExpanded, setTipsExpanded] = useState(false);
-  const [opacity, setOpacity] = useState<number>(readSavedOpacity);
   const [loading, setLoading] = useState(true);
   const [pendingHero, setPendingHero] = useState<PendingHeroInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -126,68 +107,18 @@ export default function AugmentGuidePanel() {
   guideRef.current = guide;
   heroesRef.current = heroes;
 
-  const dragStateRef = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    dragged: boolean;
-    timer: ReturnType<typeof setTimeout> | null;
-  } | null>(null);
-
   const activeChampion = status?.manualChampion || status?.detectedChampion || null;
-  // Set while a collapse/expand request is in flight, so the content switches before the
-  // backend resizes the window instead of after the status round-trip.
-  const [collapsedOverride, setCollapsedOverride] = useState<boolean | null>(null);
-  const collapsed = collapsedOverride ?? status?.guideCollapsed ?? false;
-
-  useSyncAppTheme(status);
 
   useEffect(() => {
-    document.documentElement.classList.add('augment-overlay-mode');
-    const blockContextMenu = (e: MouseEvent) => e.preventDefault();
-    window.addEventListener('contextmenu', blockContextMenu, true);
     let disposed = false;
-    let stopStatus = () => {};
-
-    // Fetch status and hero list independently so UI controls (collapse, opacity)
-    // become interactive immediately without waiting for network-bound hero data.
-    augmentApi
-      .getStatus()
-      .then(st => {
-        if (disposed) return;
-        setStatus(st);
-        if (typeof st.guideOpacity === 'number' && !Number.isNaN(st.guideOpacity)) {
-          setOpacity(st.guideOpacity);
-        }
-      })
-      .catch(err => {
-        if (!disposed) setError(err?.message ?? String(err));
-      });
-
     augmentApi
       .listHeroes()
       .then(list => {
         if (!disposed) setHeroes(list);
       })
       .catch(() => {});
-
-    augmentApi
-      .listenStatus(st => {
-        if (!disposed) {
-          setStatus(st);
-          if (typeof st.guideOpacity === 'number' && !Number.isNaN(st.guideOpacity)) {
-            setOpacity(st.guideOpacity);
-          }
-        }
-      })
-      .then(stop => (disposed ? stop() : (stopStatus = stop)))
-      .catch(() => {});
-
     return () => {
       disposed = true;
-      stopStatus();
-      window.removeEventListener('contextmenu', blockContextMenu, true);
-      document.documentElement.classList.remove('augment-overlay-mode');
     };
   }, []);
 
@@ -343,38 +274,11 @@ export default function AugmentGuidePanel() {
     return pickerHeroes.all;
   }, [pickerTab, pickerHeroes]);
 
-  const handleToggleCollapse = (nextCollapsed: boolean) => {
-    // Commit the new layout first: otherwise the collapsed avatar (sized to the window) is
-    // stretched across the expanded window until the new status arrives.
-    flushSync(() => setCollapsedOverride(nextCollapsed));
-    augmentApi
-      .setGuideWindow(true, nextCollapsed)
-      .then(st => setStatus(st))
-      .catch(() => {})
-      .finally(() => setCollapsedOverride(null));
-  };
-
-  const handleOpacityChange = (nextOpacity: number) => {
-    const clamped = Math.min(1, Math.max(0.25, nextOpacity));
-    setOpacity(clamped);
-    try {
-      localStorage.setItem(OPACITY_STORAGE_KEY, String(clamped));
-    } catch {
-      // ignore storage errors
-    }
-    augmentApi
-      .setGuideOpacity(clamped)
-      .then(st => setStatus(st))
-      .catch(() => {});
-  };
-
+  // Status changes come back through the shell's `augment-status-changed` listener.
   const handleSelectBuild = (buildKey: string) => {
     setActiveTab(buildKey);
     if (buildKey !== '__special__') {
-      augmentApi
-        .setSelectedBuild(buildKey)
-        .then(st => setStatus(st))
-        .catch(() => {});
+      augmentApi.setSelectedBuild(buildKey).catch(() => {});
     }
   };
 
@@ -400,96 +304,12 @@ export default function AugmentGuidePanel() {
 
     augmentApi
       .setChampion(hero ? hero.slug : null)
-      .then(st => setStatus(st))
       .catch(err => {
         setPendingHero(null);
         setLoading(false);
         setError(err?.message ?? String(err));
       });
   };
-
-  const beginNativeDrag = () => {
-    getCurrentWindow()
-      .startDragging()
-      .catch(() => {});
-  };
-
-  const handleCollapsedPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (e.button !== 0) return;
-    const timer = setTimeout(() => {
-      if (dragStateRef.current) {
-        dragStateRef.current.dragged = true;
-        dragStateRef.current.timer = null;
-        beginNativeDrag();
-      }
-    }, 220);
-    dragStateRef.current = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      dragged: false,
-      timer,
-    };
-  };
-
-  const handleCollapsedPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
-    const state = dragStateRef.current;
-    if (!state || state.dragged || state.pointerId !== e.pointerId) return;
-    const dist = Math.hypot(e.clientX - state.startX, e.clientY - state.startY);
-    if (dist > 5) {
-      if (state.timer) clearTimeout(state.timer);
-      state.timer = null;
-      state.dragged = true;
-      beginNativeDrag();
-    }
-  };
-
-  const handleCollapsedPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
-    const state = dragStateRef.current;
-    if (!state || state.pointerId !== e.pointerId) return;
-    if (state.timer) clearTimeout(state.timer);
-    const wasDragged = state.dragged;
-    dragStateRef.current = null;
-    if (!wasDragged) {
-      handleToggleCollapse(false);
-    }
-  };
-
-  const handleCollapsedPointerCancel = () => {
-    if (dragStateRef.current?.timer) clearTimeout(dragStateRef.current.timer);
-    dragStateRef.current = null;
-  };
-
-  // Global unified opacity applied to the entire floating element (both collapsed & expanded).
-  const rootOpacityStyle = {opacity};
-
-  const collapsedIconUrl = pendingHero?.iconUrl || guide?.hero.iconUrl;
-  const collapsedIconAlt = pendingHero?.name || guide?.hero.zhTwName || '海克斯攻略';
-
-  if (collapsed) {
-    return (
-      <button
-        type="button"
-        className="guide-collapsed-icon-btn"
-        style={rootOpacityStyle}
-        onPointerDown={handleCollapsedPointerDown}
-        onPointerMove={handleCollapsedPointerMove}
-        onPointerUp={handleCollapsedPointerUp}
-        onPointerCancel={handleCollapsedPointerCancel}
-      >
-        {collapsedIconUrl ? (
-          <img
-            className="guide-collapsed-avatar"
-            src={collapsedIconUrl}
-            alt={collapsedIconAlt}
-            draggable={false}
-          />
-        ) : (
-          <span className="guide-collapsed-fallback">海</span>
-        )}
-      </button>
-    );
-  }
 
   const isHeroLoading = loading || Boolean(pendingHero);
   const headerHeroName = pendingHero?.name || guide?.hero.zhTwName;
@@ -512,8 +332,8 @@ export default function AugmentGuidePanel() {
   };
 
   return (
-    <div className="guide-drawer" style={rootOpacityStyle}>
-      <header className="guide-topbar">
+    <div className="guide-panel">
+      <div className="guide-subbar">
         <button
           type="button"
           className={`guide-hero-switch-btn${pickerOpen ? ' is-open' : ''}`}
@@ -526,46 +346,10 @@ export default function AugmentGuidePanel() {
           </span>
           <span className="guide-hero-switch-label">{pickerOpen ? '收合' : '英雄'}</span>
         </button>
-
-        <div
-          className="guide-topbar-title is-draggable"
-          onPointerDown={e => {
-            if (e.button === 0) beginNativeDrag();
-          }}
-          title="按住拖動視窗位置"
-        >
+        <div className="guide-topbar-title">
           {headerHeroName ? `${headerHeroName} 攻略` : '海克斯攻略'}
         </div>
-
-        <div
-          className="guide-opacity-control"
-          onPointerDown={e => e.stopPropagation()}
-          title={`整體透明度 ${Math.round(opacity * 100)}%（縮小與展開共用）`}
-        >
-          <input
-            type="range"
-            className="guide-opacity-slider"
-            min={0.25}
-            max={1}
-            step={0.05}
-            value={opacity}
-            aria-label="調整整體透明度"
-            onChange={e => handleOpacityChange(Number.parseFloat(e.target.value))}
-          />
-          <span className="guide-opacity-val">{Math.round(opacity * 100)}%</span>
-        </div>
-
-        <button
-          type="button"
-          className="guide-icon-btn"
-          title="縮小為懸浮小圖示（若要完全關閉請至主程式設定）"
-          onClick={() => handleToggleCollapse(true)}
-        >
-          ✕
-        </button>
-      </header>
-
-      <div className="guide-accent-line" />
+      </div>
 
       <div
         className={`guide-hero-picker-wrap${pickerOpen ? ' is-open' : ''}`}
@@ -764,6 +548,12 @@ export default function AugmentGuidePanel() {
               )}
             </div>
           </div>
+
+          {guide.heroDataMissing && (
+            <div className="guide-inline-error" role="status">
+              這位英雄目前沒有出裝與海克斯統計，先顯示其他可用的資訊。
+            </div>
+          )}
 
           {/* Build / Special Play Switcher Tabs */}
           <div className="guide-build-tabs">

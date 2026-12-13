@@ -1,5 +1,6 @@
 import {normalizeDesignTheme} from '../../styles/designThemes';
 import {DEFAULT_NAV_ORDER} from '../../components/common/navigationOrder';
+import {DEFAULT_OVERLAY_CONFIG, normalizeOverlayConfig} from '../../features/overlay/panels';
 
 // Same defaults as the backend MatchHistoryConfig.
 export const DEFAULT_MATCH_HISTORY_CONFIG = Object.freeze({pageSize:20,preferSgp:true,defaultQueue:'all',defaultTimeRange:'all',showPractice:false,showIrregularGames:false,refreshAfterGame:true,keepSearchHistory:true});
@@ -25,10 +26,12 @@ const ConfigReducer = (prevState = {
   windowSize: null,
   windowPosition: null,
   navOrder: [...DEFAULT_NAV_ORDER],
-  matchHistory: {...DEFAULT_MATCH_HISTORY_CONFIG}
+  matchHistory: {...DEFAULT_MATCH_HISTORY_CONFIG},
+  overlay: normalizeOverlayConfig(DEFAULT_OVERLAY_CONFIG)
 }, action) => {
   let newState = {...prevState}
   switch (action.type) {
+    case 'change-overlay': return {...prevState,overlay:normalizeOverlayConfig(action.data)};
     case 'change-appearanceMode': return ['light','dark','system'].includes(action.data) ? {...prevState,appearanceMode:action.data,isDarkMode:action.data === 'system' ? prevState.isDarkMode : action.data === 'dark'} : prevState;
     case 'change-designTheme': return {...prevState,designTheme:normalizeDesignTheme(action.data)};
     case 'change-isAutoAramTopmost': return {...prevState,isAutoAramTopmost:action.data};

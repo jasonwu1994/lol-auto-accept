@@ -1,4 +1,7 @@
-use crate::error::{AppError, AppResult};
+use crate::{
+    error::{AppError, AppResult},
+    overlay::OverlayConfig,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -51,6 +54,7 @@ pub struct AppConfig {
     pub window_position: Option<WindowPosition>,
     pub nav_order: Vec<String>,
     pub match_history: MatchHistoryConfig,
+    pub overlay: OverlayConfig,
 }
 
 pub const NAV_ROUTES: [&str; 8] = [
@@ -129,6 +133,7 @@ impl Default for AppConfig {
             window_position: None,
             nav_order: NAV_ROUTES.map(String::from).to_vec(),
             match_history: MatchHistoryConfig::default(),
+            overlay: OverlayConfig::default(),
         }
     }
 }
@@ -176,6 +181,7 @@ impl AppConfig {
             }
         }
         self.nav_order = order;
+        self.overlay.migrate();
     }
 
     pub fn validate(&self) -> AppResult<()> {
@@ -191,6 +197,7 @@ impl AppConfig {
             || self.schema_version != 1
             || self.nav_order.len() != NAV_ROUTES.len()
             || !self.match_history.is_valid()
+            || !self.overlay.is_valid()
             || NAV_ROUTES.iter().any(|path| {
                 self.nav_order
                     .iter()

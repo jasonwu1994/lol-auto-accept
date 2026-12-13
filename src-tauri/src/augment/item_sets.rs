@@ -51,7 +51,13 @@ pub fn build_item_sets(guide: &HeroGuidePayload) -> Vec<Value> {
         if build.sample_count > 0 {
             label.push_str(&format!(" · {}場", build.sample_count));
         }
-        blocks.extend(block(label, &build.recommended_items));
+        // A build the upstream sent without its final items still gets its core items.
+        let items = if build.recommended_items.iter().any(|item| item.id > 0) {
+            &build.recommended_items
+        } else {
+            &build.core_items
+        };
+        blocks.extend(block(label, items));
     }
     for play in &guide.special_plays {
         let label = format!("特殊-{}", to_zh_tw_display(play.name.trim()));
@@ -235,8 +241,26 @@ mod tests {
         );
         for build in &mut g.builds {
             build.recommended_items.clear();
+            build.core_items.clear();
         }
         assert!(build_item_sets(&g).is_empty());
+    }
+
+    #[test]
+    fn falls_back_to_core_items_and_skips_unknown_ids() {
+        let mut g = guide();
+        g.special_plays.clear();
+        // The default build lost its final items upstream; another lists only unknown ids.
+        g.builds[2].recommended_items.clear();
+        for item in &mut g.builds[1].recommended_items {
+            item.id = 0;
+        }
+        g.builds[1].core_items.clear();
+        let set = &build_item_sets(&g)[0];
+        let blocks = set["blocks"].as_array().unwrap();
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(blocks[0]["items"][0]["id"], "6653");
+        assert_eq!(blocks[1]["type"], "攻速特效流 45.2% · 10場");
     }
 
     #[test]

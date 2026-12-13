@@ -318,7 +318,8 @@ body {
 }
 
 .panel-grid > .panel { min-width:0; }
-.panel-grid > .augment-home-panel { grid-column: 1 / -1; }
+/* Sits beside the floating-window card; both take the row's height. */
+.panel-grid > .augment-home-panel { align-self: stretch; }
 
 .augment-home-head {
   display: flex;
@@ -425,20 +426,26 @@ body {
   gap: 8px;
 }
 
+/* One switch per line, label left and switch right, like the other settings cards. */
 .augment-home-prefs {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px 18px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  width: 100%;
 }
 
 .augment-home-pref {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-muted);
   user-select: none;
+}
+
+.augment-home-pref > :last-child {
+  margin-left: auto;
 }
 
 .augment-home-pref label {

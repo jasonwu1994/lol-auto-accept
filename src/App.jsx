@@ -5,7 +5,7 @@ import {desktop, reportError} from './desktop/tauri';
 import {applySnapshot} from './desktop/storeBridge';
 import ApiUtils from './api/api-utils';
 import AugmentOverlay from './features/augment-ocr/AugmentOverlay';
-import AugmentGuidePanel from './features/augment-ocr/AugmentGuidePanel';
+import OverlayApp from './features/overlay/OverlayApp';
 
 function overlayRouteKind() {
   if (typeof window === 'undefined') return null;
@@ -20,7 +20,8 @@ export default function App() {
     return <AugmentOverlay/>;
   }
   if (kind === 'guide') {
-    return <AugmentGuidePanel/>;
+    // The floating in-game window keeps its historical label and route.
+    return <OverlayApp/>;
   }
   return <MainApp/>;
 }

@@ -286,6 +286,10 @@ pub struct HeroGuidePayload {
     pub special_play_subtitle: String,
     pub special_plays: Vec<LocalizedSpecialPlay>,
     pub combinations: Vec<GuideCombinationRow>,
+    /// The champion has no usable build or augment data upstream right now; tips, special
+    /// plays and skills are still shown.
+    #[serde(default)]
+    pub hero_data_missing: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -308,6 +312,8 @@ pub struct AugmentRecommendationSnapshot {
 
 pub struct HaidouDataStore {
     cache_dir: PathBuf,
+    /// Where the data files are fetched from: [`HAIDOU_BASE`] (tests point it at a local server).
+    base: String,
     client: reqwest::Client,
     index_json: Option<Value>,
     special_index: Option<Value>,
@@ -324,6 +330,7 @@ impl HaidouDataStore {
     pub fn new(cache_dir: PathBuf, client: reqwest::Client) -> Self {
         Self {
             cache_dir,
+            base: HAIDOU_BASE.into(),
             client,
             index_json: None,
             special_index: None,
@@ -349,14 +356,11 @@ impl HaidouDataStore {
         let idx = self
             .load_or_fetch_json(
                 "index.json",
-                &format!("{HAIDOU_BASE}/data/index.json"),
+                &format!("{}/data/index.json", self.base),
                 1800,
+                validate_haidou_index,
             )
             .await?;
-        if let Err(err) = validate_haidou_index(&idx) {
-            let _ = fs::remove_file(self.cache_dir.join("index.json"));
-            return Err(err);
-        }
         let version_key = format!(
             "{}_{}",
             idx.pointer("/site/version")
@@ -370,21 +374,24 @@ impl HaidouDataStore {
 
         // Fetch lightweight supplementary files in parallel (best-effort so one failing optional file never breaks recommendations).
         let sp_file = format!("special-index-{version_key}.json");
-        let sp_url = format!("{HAIDOU_BASE}/data/special-plays/index.json");
+        let sp_url = format!("{}/data/special-plays/index.json", self.base);
         let tips_file = format!("hero-tips-{version_key}.json");
-        let tips_url = format!("{HAIDOU_BASE}/data/hero-tips.json");
+        let tips_url = format!("{}/data/hero-tips.json", self.base);
         let wod_file = format!("wod-{version_key}.json");
-        let wod_url = format!("{HAIDOU_BASE}/data/weapon-of-destiny-ranking.json");
+        let wod_url = format!("{}/data/weapon-of-destiny-ranking.json", self.base);
         let notices_file = format!("notices-{version_key}.json");
-        let notices_url = format!("{HAIDOU_BASE}/data/augment-adjustments/hero-pool-notices.json");
+        let notices_url = format!(
+            "{}/data/augment-adjustments/hero-pool-notices.json",
+            self.base
+        );
         let am_file = format!("archmage-{version_key}.json");
-        let am_url = format!("{HAIDOU_BASE}/data/archmage-skills-v1.json");
+        let am_url = format!("{}/data/archmage-skills-v1.json", self.base);
         let (sp, tips, wod, notices, am) = tokio::join!(
-            self.load_or_fetch_json(&sp_file, &sp_url, 86400),
-            self.load_or_fetch_json(&tips_file, &tips_url, 86400),
-            self.load_or_fetch_json(&wod_file, &wod_url, 86400),
-            self.load_or_fetch_json(&notices_file, &notices_url, 86400),
-            self.load_or_fetch_json(&am_file, &am_url, 86400),
+            self.load_or_fetch_json(&sp_file, &sp_url, 86400, require_object),
+            self.load_or_fetch_json(&tips_file, &tips_url, 86400, require_object),
+            self.load_or_fetch_json(&wod_file, &wod_url, 86400, require_object),
+            self.load_or_fetch_json(&notices_file, &notices_url, 86400, require_object),
+            self.load_or_fetch_json(&am_file, &am_url, 86400, require_object),
         );
         self.special_index = sp.ok();
         self.hero_tips = tips.ok();
@@ -449,13 +456,13 @@ impl HaidouDataStore {
             let riot_id = g.get("riotId").and_then(Value::as_str).unwrap_or("");
             let id_str = g
                 .get("id")
-                .and_then(Value::as_u64)
+                .and_then(num_u64)
                 .map(|n| n.to_string())
                 .unwrap_or_default();
             let cn_name = g.get("name").and_then(Value::as_str).unwrap_or("");
             let tw_name = g
                 .get("id")
-                .and_then(Value::as_u64)
+                .and_then(num_u64)
                 .and_then(|id| dict.champions_by_id.get(&(id as u32)))
                 .map(|c| c.zh_tw_name.as_str())
                 .unwrap_or("");
@@ -478,12 +485,19 @@ impl HaidouDataStore {
         }
         let (ver, date) = self.version_info();
         let file = format!("hero-{key}-{ver}_{date}.json");
-        let url = format!("{HAIDOU_BASE}/data/heroes/{key}.json");
-        let val = self.load_or_fetch_json(&file, &url, 86400).await?;
-        if let Err(err) = validate_haidou_hero(&val) {
-            let _ = fs::remove_file(self.cache_dir.join(&file));
-            return Err(err);
-        }
+        let url = format!("{}/data/heroes/{key}.json", self.base);
+        // One champion missing or broken upstream is that champion's problem, not a sign that
+        // the whole API changed: report it as missing data so the rest keeps working.
+        let val = self
+            .load_or_fetch_json(&file, &url, 86400, validate_haidou_hero)
+            .await
+            .map_err(|err| {
+                if err.code == UPSTREAM_INCOMPATIBLE_CODE {
+                    AppError::new(HERO_DATA_UNAVAILABLE_CODE, &err.message)
+                } else {
+                    err
+                }
+            })?;
         self.hero_cache.insert(key, val.clone());
         Ok(val)
     }
@@ -520,8 +534,11 @@ impl HaidouDataStore {
 
         let (ver, date) = self.version_info();
         let file = format!("special-{key}-{ver}_{date}.json");
-        let url = format!("{HAIDOU_BASE}/data/special-plays/{key}.json");
-        let loaded = self.load_or_fetch_json(&file, &url, 86400).await.ok();
+        let url = format!("{}/data/special-plays/{key}.json", self.base);
+        let loaded = self
+            .load_or_fetch_json(&file, &url, 86400, require_object)
+            .await
+            .ok();
         self.special_hero_cache.insert(key, loaded.clone());
         loaded
     }
@@ -537,7 +554,13 @@ impl HaidouDataStore {
         let hero = self
             .resolve_hero_slug(hero_query, dict)
             .ok_or_else(|| AppError::new("InvalidInput", "Unknown champion"))?;
-        let hero_json = self.get_hero_data(&hero.slug).await?;
+        let (hero_json, hero_data_missing) = match self.get_hero_data(&hero.slug).await {
+            Ok(val) => (val, false),
+            Err(err) if err.code == HERO_DATA_UNAVAILABLE_CODE => {
+                (Value::Object(serde_json::Map::new()), true)
+            }
+            Err(err) => return Err(err),
+        };
         let special_json = self.get_special_play_data(&hero.slug).await;
         let skills = self.get_champion_skills(hero.id).await;
         let wod_tip = extract_weapon_of_destiny(self.weapon_ranking.as_ref(), &hero.slug, dict);
@@ -554,7 +577,7 @@ impl HaidouDataStore {
             .map(|arr| {
                 arr.iter()
                     .filter_map(|s| {
-                        let id = s.get("id").and_then(Value::as_u64)? as u32;
+                        let id = s.get("id").and_then(num_u64)? as u32;
                         let cn = s.get("name").and_then(Value::as_str).unwrap_or("");
                         let loc = dict.summoner_spell(id);
                         let icon = loc
@@ -592,7 +615,7 @@ impl HaidouDataStore {
                 .and_then(Value::as_array)
             {
                 for entry in arr {
-                    let Some(id) = entry.get("id").and_then(Value::as_u64) else {
+                    let Some(id) = entry.get("id").and_then(num_u64) else {
                         continue;
                     };
                     let id = id as u32;
@@ -623,18 +646,15 @@ impl HaidouDataStore {
                             zh_tw_name,
                             cn_name,
                             rarity: rarity.to_string(),
-                            rank: entry.get("rank").and_then(Value::as_u64).unwrap_or(0) as u32,
+                            rank: entry.get("rank").and_then(num_u64).unwrap_or(0) as u32,
                             tier: entry
                                 .get("tier")
                                 .and_then(Value::as_str)
                                 .unwrap_or("")
                                 .to_string(),
-                            win_rate: entry.get("winRate").and_then(Value::as_f64).unwrap_or(0.0),
-                            pick_rate: entry.get("pickRate").and_then(Value::as_f64).unwrap_or(0.0),
-                            sample_count: entry
-                                .get("sampleCount")
-                                .and_then(Value::as_u64)
-                                .unwrap_or(0),
+                            win_rate: entry.get("winRate").and_then(num_f64).unwrap_or(0.0),
+                            pick_rate: entry.get("pickRate").and_then(num_f64).unwrap_or(0.0),
+                            sample_count: entry.get("sampleCount").and_then(num_u64).unwrap_or(0),
                             icon_url,
                             weapon_of_destiny: if id == WEAPON_OF_DESTINY_ID {
                                 wod_tip.clone()
@@ -660,21 +680,13 @@ impl HaidouDataStore {
             .to_string();
 
         let mut builds: Vec<GuideBuildDto> = Vec::new();
+        let mut build_keys = BuildKeys::default();
         if let Some(arr) = hero_json.get("builds").and_then(Value::as_array) {
-            for b in arr {
-                let key = b
-                    .get("key")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string();
-                let name = b
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string();
-                let win_rate = b.get("winRate").and_then(Value::as_f64).unwrap_or(0.0);
-                let pick_rate = b.get("pickRate").and_then(Value::as_f64).unwrap_or(0.0);
-                let sample_count = b.get("sampleCount").and_then(Value::as_u64).unwrap_or(0);
+            for b in arr.iter().filter(|b| b.is_object()) {
+                let (key, name) = build_keys.next(b);
+                let win_rate = b.get("winRate").and_then(num_f64).unwrap_or(0.0);
+                let pick_rate = b.get("pickRate").and_then(num_f64).unwrap_or(0.0);
+                let sample_count = b.get("sampleCount").and_then(num_u64).unwrap_or(0);
                 let b_skill = b
                     .get("skillOrder")
                     .and_then(Value::as_str)
@@ -692,7 +704,7 @@ impl HaidouDataStore {
                         .and_then(Value::as_array)
                     {
                         for sc in scores {
-                            let Some(id) = sc.get("id").and_then(Value::as_u64) else {
+                            let Some(id) = sc.get("id").and_then(num_u64) else {
                                 continue;
                             };
                             let id = id as u32;
@@ -715,17 +727,14 @@ impl HaidouDataStore {
                                 zh_tw_name,
                                 cn_name,
                                 rarity: rarity.to_string(),
-                                rank: sc.get("rank").and_then(Value::as_u64).unwrap_or(0) as u32,
+                                rank: sc.get("rank").and_then(num_u64).unwrap_or(0) as u32,
                                 tier: base.map(|r| r.tier.clone()).unwrap_or_default(),
-                                win_rate: sc.get("winRate").and_then(Value::as_f64).unwrap_or(0.0),
+                                win_rate: sc.get("winRate").and_then(num_f64).unwrap_or(0.0),
                                 pick_rate: sc
                                     .get("pickRate")
-                                    .and_then(Value::as_f64)
+                                    .and_then(num_f64)
                                     .unwrap_or_else(|| base.map(|r| r.pick_rate).unwrap_or(0.0)),
-                                sample_count: sc
-                                    .get("sampleCount")
-                                    .and_then(Value::as_u64)
-                                    .unwrap_or(0),
+                                sample_count: sc.get("sampleCount").and_then(num_u64).unwrap_or(0),
                                 icon_url,
                                 weapon_of_destiny: if id == WEAPON_OF_DESTINY_ID {
                                     wod_tip.clone()
@@ -760,16 +769,11 @@ impl HaidouDataStore {
             }
         }
 
-        let selected_build_key = selected_build
-            .filter(|k| builds.iter().any(|b| b.key == *k))
-            .map(String::from)
-            .unwrap_or_else(|| {
-                if !default_build_key.is_empty() {
-                    default_build_key.clone()
-                } else {
-                    builds.first().map(|b| b.key.clone()).unwrap_or_default()
-                }
-            });
+        let selected_build_key = resolve_build_key(
+            selected_build,
+            &default_build_key,
+            builds.iter().map(|b| b.key.as_str()),
+        );
 
         let hero_tips = parse_hero_tip_dtos(self.hero_tips.as_ref(), &hero.slug, dict, &skills);
 
@@ -794,7 +798,7 @@ impl HaidouDataStore {
                             .or_else(|| c.get("ids"))
                             .and_then(Value::as_array)?
                             .iter()
-                            .filter_map(|v| v.as_u64().map(|n| n as u32))
+                            .filter_map(|v| num_u64(v).map(|n| n as u32))
                             .collect();
                         if ids.len() < 2 {
                             return None;
@@ -809,10 +813,7 @@ impl HaidouDataStore {
                         let a_dict = dict.augments_by_id.get(&a_id);
                         let b_dict = dict.augments_by_id.get(&b_id);
                         Some(GuideCombinationRow {
-                            rank: c
-                                .get("rank")
-                                .and_then(Value::as_u64)
-                                .unwrap_or((idx + 1) as u64)
+                            rank: c.get("rank").and_then(num_u64).unwrap_or((idx + 1) as u64)
                                 as u32,
                             first_id: a_id,
                             first_zh_tw_name: dict
@@ -824,8 +825,8 @@ impl HaidouDataStore {
                                 .augment_name_zh_tw(b_id, names.get(1).copied().unwrap_or("")),
                             second_icon_url: b_dict.map(|d| d.icon_url.clone()).unwrap_or_default(),
                             second_rarity: b_dict.map(|d| d.rarity.clone()).unwrap_or_default(),
-                            win_rate: c.get("winRate").and_then(Value::as_f64).unwrap_or(0.0),
-                            sample_count: c.get("sampleCount").and_then(Value::as_u64).unwrap_or(0),
+                            win_rate: c.get("winRate").and_then(num_f64).unwrap_or(0.0),
+                            sample_count: c.get("sampleCount").and_then(num_u64).unwrap_or(0),
                         })
                     })
                     .collect()
@@ -848,6 +849,7 @@ impl HaidouDataStore {
             special_play_subtitle,
             special_plays,
             combinations,
+            hero_data_missing,
         })
     }
 
@@ -858,7 +860,10 @@ impl HaidouDataStore {
         let file = format!("cd-champ-{hero_id}-zh-tw.json");
         let url = format!("{CDRAGON_CHAMP_BASE}/{hero_id}.json");
         let mut map = HashMap::new();
-        if let Ok(val) = self.load_or_fetch_json(&file, &url, 86400 * 7).await {
+        if let Ok(val) = self
+            .load_or_fetch_json(&file, &url, 86400 * 7, require_object)
+            .await
+        {
             if let Some(passive) = val.get("passive") {
                 let name = passive
                     .get("name")
@@ -929,11 +934,8 @@ impl HaidouDataStore {
 
         let hero_summary = hero_query.and_then(|q| self.resolve_hero_slug(q, dict));
         let hero_json = if let Some(h) = &hero_summary {
-            match self.get_hero_data(&h.slug).await {
-                Ok(val) => Some(val),
-                Err(err) if err.code == UPSTREAM_INCOMPATIBLE_CODE => return Err(err),
-                Err(_) => None,
-            }
+            // Without this champion's data the cards still show their names and icons.
+            self.get_hero_data(&h.slug).await.ok()
         } else {
             None
         };
@@ -954,11 +956,11 @@ impl HaidouDataStore {
                     .and_then(Value::as_array)
                 {
                     for entry in arr {
-                        if let Some(id) = entry.get("id").and_then(Value::as_u64) {
+                        if let Some(id) = entry.get("id").and_then(num_u64) {
                             let id = id as u32;
                             preferred_ids.insert(id);
                             aug_stats_by_id.insert(id, entry);
-                            let wr = entry.get("winRate").and_then(Value::as_f64).unwrap_or(0.0);
+                            let wr = entry.get("winRate").and_then(num_f64).unwrap_or(0.0);
                             overall_wr_pairs.push((id, wr));
                         }
                     }
@@ -999,25 +1001,17 @@ impl HaidouDataStore {
         let mut build_scores_by_aug: HashMap<u32, Vec<BuildAugmentScore>> = HashMap::new();
         let mut build_metrics_by_key: HashMap<String, HashMap<u32, ActiveBuildAugMetric>> =
             HashMap::new();
+        let mut build_keys = BuildKeys::default();
         if let Some(arr) = hero_json
             .as_ref()
             .and_then(|v| v.get("builds"))
             .and_then(Value::as_array)
         {
-            for b in arr {
-                let key = b
-                    .get("key")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string();
-                let name = b
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string();
-                let win_rate = b.get("winRate").and_then(Value::as_f64).unwrap_or(0.0);
-                let pick_rate = b.get("pickRate").and_then(Value::as_f64).unwrap_or(0.0);
-                let sample_count = b.get("sampleCount").and_then(Value::as_u64).unwrap_or(0);
+            for b in arr.iter().filter(|b| b.is_object()) {
+                let (key, name) = build_keys.next(b);
+                let win_rate = b.get("winRate").and_then(num_f64).unwrap_or(0.0);
+                let pick_rate = b.get("pickRate").and_then(num_f64).unwrap_or(0.0);
+                let sample_count = b.get("sampleCount").and_then(num_u64).unwrap_or(0);
                 let skill_order = b
                     .get("skillOrder")
                     .and_then(Value::as_str)
@@ -1028,7 +1022,7 @@ impl HaidouDataStore {
                     .and_then(Value::as_array)
                     .map(|ids| {
                         ids.iter()
-                            .filter_map(|v| v.as_u64().map(|n| n as u32))
+                            .filter_map(|v| num_u64(v).map(|n| n as u32))
                             .collect()
                     })
                     .unwrap_or_default();
@@ -1062,20 +1056,17 @@ impl HaidouDataStore {
                         .and_then(Value::as_array)
                     {
                         for sc in scores {
-                            if let Some(aid) = sc.get("id").and_then(Value::as_u64) {
+                            if let Some(aid) = sc.get("id").and_then(num_u64) {
                                 let aid = aid as u32;
                                 preferred_ids.insert(aid);
                                 raw_build_entries.push(RawBuildAugEntry {
                                     id: aid,
-                                    win_rate: sc
-                                        .get("winRate")
-                                        .and_then(Value::as_f64)
-                                        .unwrap_or(0.0),
-                                    pick_rate: sc.get("pickRate").and_then(Value::as_f64),
-                                    sample_count: sc.get("sampleCount").and_then(Value::as_u64),
+                                    win_rate: sc.get("winRate").and_then(num_f64).unwrap_or(0.0),
+                                    pick_rate: sc.get("pickRate").and_then(num_f64),
+                                    sample_count: sc.get("sampleCount").and_then(num_u64),
                                     flow_delta: sc
                                         .get("flowDelta")
-                                        .and_then(Value::as_f64)
+                                        .and_then(num_f64)
                                         .unwrap_or(0.0),
                                 });
                             }
@@ -1134,7 +1125,7 @@ impl HaidouDataStore {
                     .and_then(Value::as_array)
                     .map(|a| {
                         a.iter()
-                            .filter_map(|v| v.as_u64().map(|n| n as u32))
+                            .filter_map(|v| num_u64(v).map(|n| n as u32))
                             .collect()
                     })
                     .unwrap_or_default();
@@ -1148,11 +1139,8 @@ impl HaidouDataStore {
                     })
                     .unwrap_or_default();
                 if ids.len() == 2 {
-                    let wr = combo.get("winRate").and_then(Value::as_f64).unwrap_or(0.0);
-                    let sc = combo
-                        .get("sampleCount")
-                        .and_then(Value::as_u64)
-                        .unwrap_or(0);
+                    let wr = combo.get("winRate").and_then(num_f64).unwrap_or(0.0);
+                    let sc = combo.get("sampleCount").and_then(num_u64).unwrap_or(0);
                     for (idx, &aid) in ids.iter().enumerate() {
                         let pid = ids[1 - idx];
                         let p_cn = names.get(1 - idx).cloned().unwrap_or_default();
@@ -1193,6 +1181,11 @@ impl HaidouDataStore {
             hero_summary.as_ref().map(|h| h.slug.as_str()),
         );
 
+        let active_build_key = resolve_build_key(
+            selected_build,
+            &default_build_key,
+            builds.iter().map(|b| b.key.as_str()),
+        );
         let pref_opt = (!preferred_ids.is_empty()).then_some(&preferred_ids);
         let mut cards: Vec<CardRecommendation> = Vec::with_capacity(ocr_cards.len());
         let mut best_slot: Option<(usize, f64)> = None;
@@ -1217,15 +1210,11 @@ impl HaidouDataStore {
                     .to_string();
                 let rank = stats
                     .and_then(|s| s.get("rank"))
-                    .and_then(Value::as_u64)
+                    .and_then(num_u64)
                     .map(|n| n as u32);
-                let win_rate = stats.and_then(|s| s.get("winRate")).and_then(Value::as_f64);
-                let pick_rate = stats
-                    .and_then(|s| s.get("pickRate"))
-                    .and_then(Value::as_f64);
-                let sample_count = stats
-                    .and_then(|s| s.get("sampleCount"))
-                    .and_then(Value::as_u64);
+                let win_rate = stats.and_then(|s| s.get("winRate")).and_then(num_f64);
+                let pick_rate = stats.and_then(|s| s.get("pickRate")).and_then(num_f64);
+                let sample_count = stats.and_then(|s| s.get("sampleCount")).and_then(num_u64);
                 let icon_url = dict_entry.map(|d| d.icon_url.clone()).unwrap_or_default();
                 let special_plays = special_tags_by_aug.get(&m.id).cloned().unwrap_or_default();
                 let synergies = combos_by_aug.get(&m.id).cloned().unwrap_or_default();
@@ -1238,11 +1227,8 @@ impl HaidouDataStore {
                 };
                 let is_removed = removed_ids.contains(&m.id);
 
-                let active_build_key = selected_build
-                    .filter(|k| !k.is_empty() && build_metrics_by_key.contains_key(*k))
-                    .unwrap_or(&default_build_key);
                 let active_metric = build_metrics_by_key
-                    .get(active_build_key)
+                    .get(&active_build_key)
                     .and_then(|map| map.get(&m.id));
                 let effective_rank = active_metric
                     .map(|bm| bm.rank)
@@ -1322,10 +1308,11 @@ impl HaidouDataStore {
 
         let matched_count = cards.iter().filter(|c| c.matched.is_some()).count();
 
-        let active_build_key = selected_build
-            .filter(|k| !k.is_empty())
-            .map(String::from)
-            .unwrap_or_else(|| default_build_key.clone());
+        let active_build_key = resolve_build_key(
+            selected_build,
+            &default_build_key,
+            builds.iter().map(|b| b.key.as_str()),
+        );
 
         Ok(AugmentRecommendationSnapshot {
             active: matched_count >= 2,
@@ -1345,18 +1332,24 @@ impl HaidouDataStore {
         })
     }
 
+    /// Reads `cache_name` while it is fresh, otherwise fetches `url`. Only a response that parses
+    /// and passes `validate` replaces the cache, so a broken upstream reply (an error page, a
+    /// changed format) never overwrites the last good copy; that copy is used instead.
     async fn load_or_fetch_json(
         &self,
         cache_name: &str,
         url: &str,
         ttl_secs: u64,
+        validate: fn(&Value) -> AppResult<()>,
     ) -> AppResult<Value> {
         let path = self.cache_dir.join(cache_name);
+        let stale = || read_stale_json(&path).filter(|v| validate(v).is_ok());
         if let Ok(meta) = fs::metadata(&path)
             && let Ok(modified) = meta.modified()
             && modified.elapsed().unwrap_or(Duration::MAX) < Duration::from_secs(ttl_secs)
             && let Ok(raw) = fs::read_to_string(&path)
             && let Ok(parsed) = serde_json::from_str::<Value>(&raw)
+            && validate(&parsed).is_ok()
         {
             return Ok(parsed);
         }
@@ -1369,16 +1362,25 @@ impl HaidouDataStore {
             .map_err(|e| AppError::new("Network", &format!("Failed to fetch {url}: {e}")));
         match resp {
             Ok(r) if r.status().is_success() => {
-                let text = r
-                    .text()
-                    .await
-                    .map_err(|e| AppError::new("Network", &format!("Read error {url}: {e}")))?;
-                let parsed: Value = serde_json::from_str(&text).map_err(|e| {
-                    upstream_incompatible_error(&format!("Invalid JSON {url}: {e}"))
-                })?;
-                let _ = fs::create_dir_all(&self.cache_dir);
-                let _ = fs::write(&path, &text);
-                Ok(parsed)
+                let text = match r.text().await {
+                    Ok(text) => text,
+                    Err(e) => {
+                        return stale().ok_or_else(|| {
+                            AppError::new("Network", &format!("Read error {url}: {e}"))
+                        });
+                    }
+                };
+                let checked = serde_json::from_str::<Value>(&text)
+                    .map_err(|e| upstream_incompatible_error(&format!("Invalid JSON {url}: {e}")))
+                    .and_then(|parsed| validate(&parsed).map(|()| parsed));
+                match checked {
+                    Ok(parsed) => {
+                        let _ = fs::create_dir_all(&self.cache_dir);
+                        let _ = fs::write(&path, &text);
+                        Ok(parsed)
+                    }
+                    Err(err) => stale().ok_or(err),
+                }
             }
             Ok(r) => {
                 let status = r.status();
@@ -1387,21 +1389,48 @@ impl HaidouDataStore {
                         "HTTP {status} fetching {url}"
                     )));
                 }
-                if let Some(stale) = read_stale_json(&path) {
-                    return Ok(stale);
-                }
-                Err(AppError::new(
-                    "Network",
-                    &format!("HTTP {status} fetching {url}"),
-                ))
+                stale().ok_or_else(|| {
+                    AppError::new("Network", &format!("HTTP {status} fetching {url}"))
+                })
             }
-            Err(err) => {
-                if let Some(stale) = read_stale_json(&path) {
-                    return Ok(stale);
-                }
-                Err(err)
-            }
+            Err(err) => stale().ok_or(err),
         }
+    }
+}
+
+/// A count or id from upstream JSON: a non-negative integer, also when sent as a whole float
+/// (`3081.0`) or a numeric string (`"3081"`). Anything else reads as missing.
+pub(crate) fn num_u64(v: &Value) -> Option<u64> {
+    match v {
+        Value::Number(n) => n.as_u64().or_else(|| {
+            n.as_f64()
+                .filter(|f| f.is_finite() && *f >= 0.0 && f.fract() == 0.0 && *f <= u64::MAX as f64)
+                .map(|f| f as u64)
+        }),
+        Value::String(s) => s.trim().parse::<u64>().ok(),
+        _ => None,
+    }
+}
+
+/// A rate or score from upstream JSON: a finite number, also when sent as a numeric string.
+pub(crate) fn num_f64(v: &Value) -> Option<f64> {
+    match v {
+        Value::Number(n) => n.as_f64(),
+        Value::String(s) => s.trim().parse::<f64>().ok(),
+        _ => None,
+    }
+    .filter(|f| f.is_finite())
+}
+
+/// The code of [`HaidouDataStore::get_hero_data`] errors when one champion's data is missing
+/// or unusable upstream; the guide and the card recommendations still show everything else.
+pub const HERO_DATA_UNAVAILABLE_CODE: &str = "HeroDataUnavailable";
+
+fn require_object(val: &Value) -> AppResult<()> {
+    if val.is_object() {
+        Ok(())
+    } else {
+        Err(upstream_incompatible_error("payload is not an object"))
     }
 }
 
@@ -1413,7 +1442,7 @@ pub(crate) fn validate_haidou_index(val: &Value) -> AppResult<()> {
         return Err(upstream_incompatible_error("too few hero guides in index"));
     }
     let has_valid_hero = guides.iter().any(|g| {
-        g.get("id").and_then(Value::as_u64).is_some()
+        g.get("id").and_then(num_u64).is_some()
             && g.get("slug")
                 .and_then(Value::as_str)
                 .is_some_and(|s| !s.trim().is_empty())
@@ -1437,10 +1466,7 @@ pub(crate) fn validate_haidou_hero(val: &Value) -> AppResult<()> {
     let has_augments = ["prismatic", "gold", "silver"].iter().any(|rarity| {
         val.pointer(&format!("/augments/{rarity}"))
             .and_then(Value::as_array)
-            .is_some_and(|arr| {
-                arr.iter()
-                    .any(|e| e.get("id").and_then(Value::as_u64).is_some())
-            })
+            .is_some_and(|arr| arr.iter().any(|e| e.get("id").and_then(num_u64).is_some()))
     });
     if !has_builds && !has_augments {
         return Err(upstream_incompatible_error(
@@ -1448,6 +1474,53 @@ pub(crate) fn validate_haidou_hero(val: &Value) -> AppResult<()> {
         ));
     }
     Ok(())
+}
+
+/// Gives every build a usable, unique key and a name: a build the upstream sent without a key
+/// (or with a repeated one) still gets its own tab instead of hiding or replacing another.
+#[derive(Default)]
+struct BuildKeys {
+    seen: HashSet<String>,
+    count: usize,
+}
+
+impl BuildKeys {
+    fn next(&mut self, build: &Value) -> (String, String) {
+        self.count += 1;
+        let text = |field: &str| {
+            build
+                .get(field)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(String::from)
+        };
+        let base = text("key").unwrap_or_else(|| format!("build-{}", self.count));
+        let mut key = base.clone();
+        let mut n = 2;
+        while !self.seen.insert(key.clone()) {
+            key = format!("{base}-{n}");
+            n += 1;
+        }
+        let name = text("name").unwrap_or_else(|| format!("流派 {}", self.count));
+        (key, name)
+    }
+}
+
+/// The build to show: the one picked if it still exists, else the upstream default if it exists,
+/// else the first build (empty only when there are no builds).
+fn resolve_build_key<'a>(
+    selected: Option<&str>,
+    default_key: &str,
+    keys: impl Iterator<Item = &'a str> + Clone,
+) -> String {
+    let exists = |key: &str| !key.is_empty() && keys.clone().any(|k| k == key);
+    selected
+        .filter(|k| exists(k))
+        .or_else(|| Some(default_key).filter(|k| exists(k)))
+        .or_else(|| keys.clone().next())
+        .unwrap_or_default()
+        .to_string()
 }
 
 fn tier_sort_rank(tier: &str) -> u8 {
@@ -1472,7 +1545,7 @@ fn read_stale_json(path: &Path) -> Option<Value> {
 }
 
 fn parse_hero_summary(g: &Value, dict: &AugmentDictionary) -> Option<HeroIndexSummary> {
-    let id = g.get("id").and_then(Value::as_u64)? as u32;
+    let id = g.get("id").and_then(num_u64)? as u32;
     let slug = g.get("slug").and_then(Value::as_str)?.to_string();
     let riot_id = g
         .get("riotId")
@@ -1509,9 +1582,9 @@ fn parse_hero_summary(g: &Value, dict: &AugmentDictionary) -> Option<HeroIndexSu
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string(),
-        rank: g.get("rank").and_then(Value::as_u64).unwrap_or(0) as u32,
-        win_rate: g.get("winRate").and_then(Value::as_f64).unwrap_or(0.0),
-        pick_rate: g.get("pickRate").and_then(Value::as_f64).unwrap_or(0.0),
+        rank: g.get("rank").and_then(num_u64).unwrap_or(0) as u32,
+        win_rate: g.get("winRate").and_then(num_f64).unwrap_or(0.0),
+        pick_rate: g.get("pickRate").and_then(num_f64).unwrap_or(0.0),
         icon_url,
     })
 }
@@ -1522,7 +1595,7 @@ fn parse_item_array(val: Option<&Value>, dict: &AugmentDictionary) -> Vec<Locali
     };
     arr.iter()
         .filter_map(|item| {
-            let id = item.get("id").and_then(Value::as_u64)? as u32;
+            let id = item.get("id").and_then(num_u64)? as u32;
             let cn = item.get("name").and_then(Value::as_str).unwrap_or("");
             let loc = dict.item_locale(id);
             let icon_url = loc
@@ -1555,7 +1628,7 @@ fn resolve_special_augment_badge(
     if let Some(asset_id) = assets_augments
         .and_then(|m| m.get(cn_name))
         .and_then(|v| v.get("id"))
-        .and_then(Value::as_u64)
+        .and_then(num_u64)
     {
         let id = asset_id as u32;
         let entry = dict.augments_by_id.get(&id);
@@ -1631,7 +1704,7 @@ fn parse_hero_tip_dtos(
                             match kind {
                                 "augment" => {
                                     let aid = raw_id.parse::<u32>().ok().or_else(|| {
-                                        el.get("id").and_then(Value::as_u64).map(|n| n as u32)
+                                        el.get("id").and_then(num_u64).map(|n| n as u32)
                                     });
                                     let entry = aid.and_then(|id| dict.augments_by_id.get(&id));
                                     Some(HeroTipElementDto {
@@ -1680,7 +1753,7 @@ fn parse_hero_tip_dtos(
                                 }
                                 "item" => {
                                     let iid = raw_id.parse::<u32>().ok().or_else(|| {
-                                        el.get("id").and_then(Value::as_u64).map(|n| n as u32)
+                                        el.get("id").and_then(num_u64).map(|n| n as u32)
                                     });
                                     let loc = iid.and_then(|id| dict.item_locale(id));
                                     Some(HeroTipElementDto {
@@ -1742,11 +1815,11 @@ fn compute_archmage_loop(
     let am_root = archmage_skills?;
     let refund_ratio = am_root
         .pointer("/rules/refundRatio")
-        .and_then(Value::as_f64)
+        .and_then(num_f64)
         .unwrap_or(0.3);
     let cast_delay = am_root
         .pointer("/rules/castDelay")
-        .and_then(Value::as_f64)
+        .and_then(num_f64)
         .unwrap_or(0.25);
 
     let spells = am_root
@@ -1766,7 +1839,7 @@ fn compute_archmage_loop(
         let cds: Vec<f64> = sp
             .get("cds")
             .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(Value::as_f64).collect())
+            .map(|a| a.iter().filter_map(num_f64).collect())
             .unwrap_or_default();
         let max_rank = cds.len().max(1);
         let rank = skill_level_caps
@@ -1778,12 +1851,9 @@ fn compute_archmage_loop(
             .get("casts")
             .and_then(Value::as_array)
             .and_then(|a| a.get(rank - 1).or_else(|| a.last()))
-            .and_then(Value::as_u64)
+            .and_then(num_u64)
             .unwrap_or(1) as usize;
-        let cast_gap = sp
-            .get("castGap")
-            .and_then(Value::as_f64)
-            .unwrap_or(cast_delay);
+        let cast_gap = sp.get("castGap").and_then(num_f64).unwrap_or(cast_delay);
         (base_cd, casts.max(1), cast_gap, rank)
     };
 
@@ -1910,7 +1980,7 @@ fn parse_localized_special_plays(
                         .filter_map(|v| {
                             if let Some(cn) = v.as_str() {
                                 resolve_special_augment_badge(cn, assets_augments, dict)
-                            } else if let Some(aid) = v.as_u64() {
+                            } else if let Some(aid) = num_u64(v) {
                                 let aid = aid as u32;
                                 let entry = dict.augments_by_id.get(&aid);
                                 Some(GuideAugmentBadge {
@@ -1943,7 +2013,7 @@ fn parse_localized_special_plays(
                         if let Some(asset_id) = assets_items
                             .and_then(|map| map.get(cn))
                             .and_then(|x| x.get("id"))
-                            .and_then(Value::as_u64)
+                            .and_then(num_u64)
                             && let Some(loc) = dict.item_locale(asset_id as u32)
                         {
                             return Some(LocalizedItem {
@@ -1977,7 +2047,7 @@ fn parse_localized_special_plays(
             .and_then(Value::as_object)
             .map(|obj| {
                 obj.iter()
-                    .filter_map(|(k, v)| v.as_u64().map(|n| (k.to_ascii_uppercase(), n as u32)))
+                    .filter_map(|(k, v)| num_u64(v).map(|n| (k.to_ascii_uppercase(), n as u32)))
                     .collect()
             })
             .unwrap_or_default();
@@ -2044,9 +2114,9 @@ fn extract_id_list(val: Option<&Value>) -> Vec<u32> {
     };
     arr.iter()
         .filter_map(|item| {
-            item.as_u64()
+            num_u64(item)
                 .map(|n| n as u32)
-                .or_else(|| item.get("id").and_then(Value::as_u64).map(|n| n as u32))
+                .or_else(|| item.get("id").and_then(num_u64).map(|n| n as u32))
                 .or_else(|| {
                     item.get("id")
                         .and_then(Value::as_str)
@@ -2075,7 +2145,7 @@ fn extract_hero_tips(hero_tips: Option<&Value>, slug: &str) -> HashMap<u32, Vec<
                 }
                 let id_opt = el
                     .get("id")
-                    .and_then(Value::as_u64)
+                    .and_then(num_u64)
                     .map(|n| n as u32)
                     .or_else(|| {
                         el.get("id")
@@ -2102,7 +2172,7 @@ fn extract_weapon_of_destiny(
             .and_then(Value::as_str)
             .is_some_and(|s| s.eq_ignore_ascii_case(slug))
     })?;
-    let item_id = hit.pointer("/item/id").and_then(Value::as_u64)? as u32;
+    let item_id = hit.pointer("/item/id").and_then(num_u64)? as u32;
     let item_cn = hit
         .pointer("/item/name")
         .and_then(Value::as_str)
@@ -2114,8 +2184,8 @@ fn extract_weapon_of_destiny(
             .map(|l| l.zh_tw_name.clone())
             .unwrap_or_else(|| item_cn.to_string()),
         item_icon_url: loc.map(|l| l.icon_url.clone()).unwrap_or_default(),
-        win_rate: hit.get("winRate").and_then(Value::as_f64).unwrap_or(0.0),
-        sample_count: hit.get("sampleCount").and_then(Value::as_u64).unwrap_or(0),
+        win_rate: hit.get("winRate").and_then(num_f64).unwrap_or(0.0),
+        sample_count: hit.get("sampleCount").and_then(num_u64).unwrap_or(0),
     })
 }
 
@@ -2175,5 +2245,233 @@ mod tests {
             "augments": {"prismatic": [{"id": 1041, "winRate": 0.55}]}
         });
         assert!(validate_haidou_hero(&valid_hero).is_ok());
+    }
+
+    /// A local stand-in for the upstream: answers each path from `routes` (status, body), 404
+    /// otherwise, for as many requests as the test makes.
+    fn upstream(routes: Vec<(&'static str, u16, String)>) -> String {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request_line = String::new();
+                if reader.read_line(&mut request_line).is_err() {
+                    continue;
+                }
+                let mut header = String::new();
+                while reader.read_line(&mut header).is_ok_and(|n| n > 2) {
+                    header.clear();
+                }
+                let path = request_line.split_whitespace().nth(1).unwrap_or("");
+                let (status, body) = routes
+                    .iter()
+                    .find(|(route, _, _)| *route == path)
+                    .map(|(_, status, body)| (*status, body.clone()))
+                    .unwrap_or((404, String::new()));
+                let mut stream = stream;
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        base
+    }
+
+    fn index_json() -> String {
+        let guides: Vec<Value> = (1..=60)
+            .map(|i| json!({"id": i, "slug": format!("champ{i}"), "name": format!("英雄{i}"), "winRate": 50.0}))
+            .collect();
+        json!({"site": {"version": "t", "dataDate": "d"}, "guides": guides}).to_string()
+    }
+
+    /// A store whose optional files and champion skills are already cached, so only the routes
+    /// a test cares about are fetched.
+    fn store(dir: &Path, base: String) -> HaidouDataStore {
+        for name in [
+            "special-index-t_d",
+            "hero-tips-t_d",
+            "wod-t_d",
+            "notices-t_d",
+            "archmage-t_d",
+            "cd-champ-1-zh-tw",
+        ] {
+            fs::write(dir.join(format!("{name}.json")), "{}").unwrap();
+        }
+        let mut store = HaidouDataStore::new(dir.to_path_buf(), reqwest::Client::new());
+        store.base = base;
+        store
+    }
+
+    fn timing() -> TimingInfo {
+        TimingInfo {
+            capture_ms: 0.0,
+            ocr_ms: 0.0,
+            match_ms: 0.0,
+            total_ms: 0.0,
+            model_name: String::new(),
+        }
+    }
+
+    #[test]
+    fn reads_ids_and_rates_sent_as_strings_or_whole_floats() {
+        assert_eq!(num_u64(&json!(3081)), Some(3081));
+        assert_eq!(num_u64(&json!(3081.0)), Some(3081));
+        assert_eq!(num_u64(&json!(" 3081 ")), Some(3081));
+        for bad in [
+            json!(-1),
+            json!(1.5),
+            json!("x"),
+            json!(null),
+            json!([1]),
+            json!({}),
+        ] {
+            assert_eq!(num_u64(&bad), None, "{bad}");
+        }
+        assert_eq!(num_f64(&json!("0.523")), Some(0.523));
+        assert_eq!(num_f64(&json!(1)), Some(1.0));
+        assert_eq!(num_f64(&json!("NaN")), None);
+        assert_eq!(num_f64(&json!(true)), None);
+    }
+
+    #[test]
+    fn every_build_gets_a_unique_key_a_name_and_an_existing_selection() {
+        let mut keys = BuildKeys::default();
+        let got: Vec<(String, String)> = [
+            json!({"name": "攻速流"}),
+            json!({"key": "x", "name": " "}),
+            json!({"key": "x"}),
+        ]
+        .iter()
+        .map(|b| keys.next(b))
+        .collect();
+        assert_eq!(
+            got,
+            [
+                ("build-1".to_string(), "攻速流".to_string()),
+                ("x".to_string(), "流派 2".to_string()),
+                ("x-2".to_string(), "流派 3".to_string()),
+            ]
+        );
+        let all = ["a", "b"];
+        assert_eq!(resolve_build_key(Some("b"), "a", all.iter().copied()), "b");
+        assert_eq!(
+            resolve_build_key(Some("gone"), "a", all.iter().copied()),
+            "a"
+        );
+        assert_eq!(resolve_build_key(None, "missing", all.iter().copied()), "a");
+        assert_eq!(resolve_build_key(Some("a"), "a", std::iter::empty()), "");
+    }
+
+    #[tokio::test]
+    async fn one_broken_champion_degrades_instead_of_failing_everything() {
+        let base = upstream(vec![
+            ("/data/index.json", 200, index_json()),
+            (
+                "/data/heroes/champ1.json",
+                200,
+                "<html>maintenance</html>".into(),
+            ),
+        ]);
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = store(dir.path(), base);
+        let dict = AugmentDictionary::default();
+
+        let guide = store.build_hero_guide("champ1", None, &dict).await.unwrap();
+        assert!(guide.hero_data_missing);
+        assert!(guide.builds.is_empty());
+        assert_eq!(guide.hero.slug, "champ1");
+        assert_eq!(guide.selected_build_key, "");
+
+        let snap = store
+            .build_recommendations(
+                Some("champ1"),
+                None,
+                &[("text".into(), 0.9)],
+                &[],
+                &dict,
+                timing(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(snap.hero.unwrap().slug, "champ1");
+        assert_eq!(snap.cards.len(), 1);
+        assert!(snap.builds.is_empty());
+    }
+
+    #[tokio::test]
+    async fn partial_hero_data_still_shows_what_is_there() {
+        let hero = json!({
+            "defaultBuildKey": "missing",
+            "builds": [
+                "junk",
+                {"name": "法術流", "winRate": "0.51", "items": {"recommended": [{"id": "3089"}, {"id": "bad"}, {"name": "no id"}]}},
+                {"key": "crit", "winRate": null, "augmentScores": {"gold": [{"id": 1041, "winRate": 0.6}, {"winRate": 0.9}]}}
+            ],
+            "augments": {"prismatic": [{"id": "1041", "winRate": "0.55", "tier": "S"}, {"name": "no id"}], "gold": "broken"},
+            "augments_combinations_missing": true
+        });
+        let base = upstream(vec![
+            ("/data/index.json", 200, index_json()),
+            ("/data/heroes/champ1.json", 200, hero.to_string()),
+        ]);
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = store(dir.path(), base);
+        let guide = store
+            .build_hero_guide("champ1", None, &AugmentDictionary::default())
+            .await
+            .unwrap();
+        assert!(!guide.hero_data_missing);
+        let keys: Vec<&str> = guide.builds.iter().map(|b| b.key.as_str()).collect();
+        assert_eq!(keys, ["build-1", "crit"]);
+        assert_eq!(guide.builds[1].name, "流派 2");
+        assert_eq!(guide.selected_build_key, "build-1");
+        assert!((guide.builds[0].win_rate - 0.51).abs() < 1e-9);
+        let items: Vec<u32> = guide.builds[0]
+            .recommended_items
+            .iter()
+            .map(|i| i.id)
+            .collect();
+        assert_eq!(items, [3089]);
+        assert_eq!(guide.overall_augments.len(), 1);
+        assert_eq!(guide.builds[1].augments.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_bad_upstream_reply_never_replaces_the_last_good_cache() {
+        let base = upstream(vec![(
+            "/data/index.json",
+            200,
+            json!({"guides": []}).to_string(),
+        )]);
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = store(dir.path(), base);
+        let good = index_json();
+        let path = dir.path().join("index.json");
+        fs::write(&path, &good).unwrap();
+        // Old enough to be refreshed.
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - Duration::from_secs(7200))
+            .unwrap();
+
+        store.ensure_global_data().await.unwrap();
+        assert_eq!(store.list_heroes(&AugmentDictionary::default()).len(), 60);
+        assert_eq!(fs::read_to_string(&path).unwrap(), good);
+    }
+
+    #[tokio::test]
+    async fn a_broken_index_without_a_good_copy_is_reported_as_incompatible() {
+        let base = upstream(vec![("/data/index.json", 200, "not json".into())]);
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = store(dir.path(), base);
+        let err = store.ensure_global_data().await.unwrap_err();
+        assert_eq!(err.code, UPSTREAM_INCOMPATIBLE_CODE);
+        assert!(!dir.path().join("index.json").exists());
     }
 }

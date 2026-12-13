@@ -8,6 +8,7 @@ import withErrorBoundary from "./error/withErrorBoundary";
 import Hovercard from "./main/Hovercard";
 import RecentTeammates from "./main/RecentTeammates";
 import AugmentAssistCard from "./main/AugmentAssistCard";
+import OverlaySettingsCard from "./main/OverlaySettingsCard";
 import {useTranslation} from 'react-i18next';
 
 import {desktop, perform} from '../desktop/tauri';
@@ -98,6 +99,7 @@ function Main(props) {
 
       <div className="panel-grid">
         <AugmentAssistCard/>
+        <OverlaySettingsCard/>
         <section className="panel panel-stack" aria-labelledby="champ-select-title">
           <h2 id="champ-select-title" className="panel-title">{t('main.champSelectAssist')}</h2>
           <div className="setting-row"><label htmlFor="auto-aram-topmost-btn">

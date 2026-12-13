@@ -112,10 +112,9 @@ impl AugmentDictionary {
                 Ok(dict)
             }
             Err(err) => {
-                if err.code == UPSTREAM_INCOMPATIBLE_CODE {
-                    return Err(err);
-                }
-                // Fall back to stale local cache if network is temporarily offline.
+                // Offline, or one source sent an error page or a changed format: the last good
+                // dictionary still translates everything it knew, so keep using it. Only without
+                // one is the error (incompatible or not) reported.
                 if let Ok(raw) = fs::read_to_string(&cache_file)
                     && let Ok(mut dict) = serde_json::from_str::<Self>(&raw)
                     && dict.validate_schema().is_ok()

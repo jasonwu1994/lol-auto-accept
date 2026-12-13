@@ -25,9 +25,7 @@ const Team = ({title, team, incomplete = false, side, onCopyGroup, evidence = {}
 const TeamMember = ({player, onCopy, groupStart, group, firstInGroup, evidence, historyCount}) => {
   useChampionData();
   const {t} = useTranslation();
-  const unknown = group.some(member => member.groupUnknown);
-  const label = unknown ? 'unknown' : ['solo', 'duo', 'trio', 'quad', 'quint'][group.length - 1] ?? 'unknown';
-  const premade = !unknown && group.length > 1;
+  const {label, premade} = premadeGroupLabel(group);
   return <tr className={groupStart ? 'player-group-start' : undefined}>
     {firstInGroup && <th scope="row" rowSpan={group.length} className={`player-premade-cell${premade ? ' is-premade' : ''}`}>
       <span className="player-premade-label" title={player.soloFallback ? t('common.encounters.soloFallback') : undefined}>{t(`common.premade.${label}`)}</span>
@@ -43,7 +41,15 @@ const TeamMember = ({player, onCopy, groupStart, group, firstInGroup, evidence, 
   </tr>;
 };
 
-function getMaxCount(inputArray, t) {
+/** `common.premade.<label>` of one group, and whether it queued together. */
+export function premadeGroupLabel(group) {
+  const unknown = group.some(member => member.groupUnknown);
+  const label = unknown ? 'unknown' : ['solo', 'duo', 'trio', 'quad', 'quint'][group.length - 1] ?? 'unknown';
+  return {label, premade: !unknown && group.length > 1};
+}
+
+/** The largest group of a team, as "(Duo)", for the team heading. */
+export function getMaxCount(inputArray, t) {
   if (inputArray.some(group => group.some(player => player.groupUnknown))) return `(${t('common.premade.unknown')})`;
   const maxCount = inputArray.reduce((max, group) => Math.max(max, group.length), 0);
   const labels = ['solo', 'duo', 'trio', 'quad', 'quint'];

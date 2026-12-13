@@ -1,0 +1,574 @@
+/* Floating in-game window: tab bar and the compact Duo / ARAM panels.
+   The drawer frame, opacity control and collapsed icon come from augment-ocr.css. */
+
+.overlay-topbar {
+  gap: 4px;
+  padding: 6px 7px;
+}
+
+.overlay-tabs {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.overlay-tab {
+  height: 26px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.overlay-tab:hover {
+  color: var(--foreground);
+  background: var(--default);
+}
+
+.overlay-tab.is-active {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+/* A tab with data waiting (Recent) stands out even when it is not open. */
+.overlay-tab:has(.overlay-tab-badge):not(.is-active) {
+  color: var(--accent-text);
+}
+
+.overlay-tab-badge {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--on-accent, #fff);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.overlay-drag-handle {
+  flex: 1;
+  align-self: stretch;
+  min-width: 12px;
+  cursor: grab;
+}
+
+.overlay-drag-handle:active {
+  cursor: grabbing;
+}
+
+.overlay-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.overlay-panel[hidden] {
+  display: none;
+}
+
+.overlay-panel > * {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The hero guide keeps its own toolbar inside the panel. */
+.guide-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.guide-subbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.overlay-panel-stack {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.overlay-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  user-select: text;
+}
+
+.overlay-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.overlay-scroll::-webkit-scrollbar-thumb {
+  background: var(--scrollbar, rgba(148, 163, 184, 0.35));
+  border-radius: 999px;
+}
+
+.overlay-empty,
+.overlay-panel-empty {
+  margin: auto;
+  padding: 28px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.overlay-empty strong {
+  color: var(--foreground);
+  font-size: 13px;
+}
+
+.overlay-panel-empty.is-inline {
+  margin: 0;
+  padding: 6px 2px;
+  text-align: left;
+}
+
+.ov-muted {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* Sub tabs (ARAM pick / balance) */
+.ov-subtabs {
+  display: flex;
+  gap: 4px;
+  padding: 6px 10px 0;
+  flex-shrink: 0;
+}
+
+.ov-subtab {
+  flex: 1;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--default);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ov-subtab.is-active {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+/* Sections */
+.ov-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ov-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ov-section-head h3,
+.ov-team-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ov-section-head span {
+  color: var(--muted);
+  font-size: 11px;
+  text-align: right;
+}
+
+.ov-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  height: 17px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--default);
+  color: var(--muted);
+}
+
+.ov-chip.is-accent {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.ov-chip.is-good {
+  color: var(--success-soft-foreground);
+}
+
+.ov-chip.is-bad {
+  color: var(--danger-soft-foreground);
+}
+
+/* Duo */
+.ov-team {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ov-team-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ov-team-max {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.ov-group {
+  display: flex;
+  gap: 6px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.ov-group.is-premade {
+  border-color: var(--accent-border);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.ov-group-label {
+  writing-mode: vertical-rl;
+  align-self: center;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.ov-group.is-premade .ov-group-label {
+  color: var(--accent-text);
+}
+
+.ov-group-players {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ov-player {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.ov-champ-placeholder {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: 1px dashed var(--border);
+  background: var(--default);
+}
+
+.ov-player img {
+  border-radius: 6px;
+}
+
+.ov-player-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12px;
+}
+
+.ov-player-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ov-player-champ {
+  font-weight: 700;
+}
+
+.ov-player-name {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ov-player-text .encounter-list {
+  font-size: 11px;
+}
+
+/* ARAM */
+.ov-champ-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 6px;
+}
+
+.ov-champ-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 4px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.ov-champ-btn:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.ov-champ-btn[data-current] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ov-champ-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ov-champ-btn[data-loading] {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.ov-champ-btn img,
+.ov-list-row img {
+  border-radius: 6px;
+}
+
+.ov-champ-btn .subset-balance {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 10px;
+}
+
+.ov-champ-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.ov-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ov-list-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: 12px;
+  text-align: left;
+}
+
+button.ov-list-row {
+  cursor: pointer;
+}
+
+button.ov-list-row:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ov-list-row[data-current] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ov-list-row .ov-champ-name {
+  flex-shrink: 0;
+  max-width: 88px;
+}
+
+.ov-balance-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-width: 0;
+}
+
+/* Teammates in ARAM: champion over the player's name, the queued chip at the end. */
+.ov-teammate .ov-player-text {
+  flex: 1;
+}
+
+.ov-teammate .ov-chip {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.ov-clear-row {
+  display: flex;
+  justify-content: flex-end;
+  min-height: 20px;
+  margin-bottom: -4px;
+}
+
+.ov-clear-row .ov-text-btn[data-idle] {
+  visibility: hidden;
+}
+
+.ov-text-btn {
+  align-self: flex-start;
+  border: 0;
+  background: none;
+  padding: 2px 0;
+  color: var(--accent-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ov-search {
+  margin-top: auto;
+  width: 100%;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--default);
+  color: var(--foreground);
+  font-size: 12px;
+  outline: none;
+}
+
+.ov-search:focus {
+  border-color: var(--accent-border);
+}
+
+/* Recent */
+.ov-recent-game {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ov-recent-head {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ov-recent-head .ov-muted {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ov-recent-team {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.ov-recent-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.ov-recent-row img {
+  border-radius: 6px;
+}
+
+.ov-recent-row .ov-player-text {
+  flex: 1;
+}
+
+.ov-recent-row.is-self {
+  opacity: 0.7;
+}
+
+.ov-recent-now {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* A failed action, over the bottom of the panel for a few seconds. */
+.overlay-toast {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 20;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--danger-border);
+  background: var(--surface);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  color: var(--danger-soft-foreground);
+  font-size: 12px;
+  cursor: pointer;
+}

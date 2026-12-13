@@ -739,6 +739,14 @@ html.augment-overlay-mode #root {
   transform: translateY(4px);
 }
 
+/* Opens rightward, for badges near the left edge of the page. */
+.aug-help-tooltip.is-left {
+  left: 0;
+  transform: translateY(4px);
+}
+
+.aug-help-wrap:hover .aug-help-tooltip.is-left,
+.aug-help-wrap:focus-within .aug-help-tooltip.is-left,
 .aug-help-wrap:hover .aug-help-tooltip.is-right,
 .aug-help-wrap:focus-within .aug-help-tooltip.is-right {
   transform: translateY(0);

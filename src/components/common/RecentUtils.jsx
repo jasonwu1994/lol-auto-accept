@@ -139,9 +139,12 @@ export async function loadRecentMatch(queryKey, signal) {
 
 export function recentTeams(game) {
   const groups = new Map();
-  for (const participant of game.participants ?? []) {
+  // Stored games come from the client's history as-is; entries it left out are skipped.
+  const teams = Array.isArray(game?.teams) ? game.teams.filter(Boolean) : [];
+  for (const participant of Array.isArray(game?.participants) ? game.participants : []) {
+    if (!participant || typeof participant !== 'object') continue;
     const id = participant.teamId === 100 || participant.teamId === 200 ? participant.teamId : 'unknown';
-    if (!groups.has(id)) groups.set(id, {teamId:id, win:(game.teams ?? []).find(team => team.teamId === id)?.win, participants:[]});
+    if (!groups.has(id)) groups.set(id, {teamId:id, win:teams.find(team => team.teamId === id)?.win, participants:[]});
     groups.get(id).participants.push(participant);
   }
   return [...groups.values()];

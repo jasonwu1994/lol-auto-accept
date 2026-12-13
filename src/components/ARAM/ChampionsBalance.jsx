@@ -11,8 +11,9 @@ import ApiUtils from "../../api/api-utils";
 import {connect} from "react-redux";
 import withErrorBoundary from "../error/withErrorBoundary";
 import ChampionImage from "../common/ChampionImage";
+import {useAramBalance} from './balance';
 
-import {desktop,perform,reportError} from '../../desktop/tauri';
+import {desktop,perform} from '../../desktop/tauri';
 
 
 const handleClickLink = (event, url) => {
@@ -22,7 +23,7 @@ const handleClickLink = (event, url) => {
 
 const ChampionsBalance = (props) => {
   useChampionData();
-  const [championsBalance, setChampionsBalance] = useState({});
+  const championsBalance = useAramBalance();
   const sortedDataSource = useMemo(
     () => orderBalanceRows(championsBalance?.total_aram_balance, props.champSelectSession),
     [championsBalance, props.champSelectSession]
@@ -129,28 +130,6 @@ const ChampionsBalance = (props) => {
       clearTimeout(focusTimer.current);
       window.removeEventListener('keydown', handleKeyDown); // 清除事件監聽
     };
-  }, []);
-
-  // 初始化平衡調整數據
-  useEffect(() => {
-    let active = true;
-    let pending = false;
-    const fetchData = async () => {
-      if (pending) return;
-      pending = true;
-      try {
-        const data = await ApiUtils.getChampionsBalanceByCache();
-        if (active) setChampionsBalance(previous =>
-          JSON.stringify(previous) === JSON.stringify(data) ? previous : data);
-      } catch (error) {
-        if (active) reportError(error);
-      } finally {
-        pending = false;
-      }
-    };
-    fetchData();
-    const interval = setInterval(fetchData, 60 * 60 * 1000);
-    return () => {active = false; clearInterval(interval);};
   }, []);
 
   const columns = [

@@ -20,6 +20,12 @@ export interface AppConfig {
   windowPosition?: {x: number; y: number} | null;
   navOrder?: string[];
   matchHistory?: MatchHistoryConfig;
+  overlay?: OverlayConfig;
+}
+export interface OverlayConfig {
+  enabled: boolean;
+  /** Every floating-window panel once; the order is the tab order. */
+  panels: Array<{id: string; enabled: boolean}>;
 }
 export interface MatchHistoryConfig {
   pageSize: number;

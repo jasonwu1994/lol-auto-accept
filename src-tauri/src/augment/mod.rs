@@ -24,6 +24,7 @@ use crate::{
         ocr::OnnxRecEngine,
     },
     error::{AppError, AppResult},
+    overlay::{self, OverlayContext},
 };
 use image::RgbImage;
 use serde::{Deserialize, Serialize};
@@ -75,12 +76,16 @@ pub struct AugmentServiceStatus {
     pub selected_build_key: Option<String>,
     pub overlay_visible: bool,
     pub guide_visible: bool,
+    /// Opened from the main window: stays up regardless of the game, showing every enabled panel.
+    pub guide_manual_open: bool,
     pub guide_collapsed: bool,
     pub guide_opacity: f32,
     pub click_through: bool,
     pub exclude_from_capture: bool,
     pub show_guide_in_champ_select: bool,
     pub auto_item_sets: bool,
+    /// Floating-window panels that have content right now (see `overlay::panel_available`).
+    pub overlay_available_panels: Vec<String>,
     pub is_dark_mode: bool,
     pub design_theme: String,
     pub appearance_mode: Option<String>,
@@ -110,6 +115,9 @@ struct UiRuntime {
     last_snapshot: Option<AugmentRecommendationSnapshot>,
     live_in_game: bool,
     in_champ_select: bool,
+    /// From the LCU gameflow: the game is loading or running, even before the game window exists.
+    lcu_in_game: bool,
+    map_id: Option<u64>,
     detected_champion: Option<String>,
     live_ally_champions: Vec<String>,
     live_enemy_champions: Vec<String>,
@@ -235,6 +243,8 @@ impl AugmentService {
                 last_snapshot: None,
                 live_in_game: false,
                 in_champ_select: false,
+                lcu_in_game: false,
+                map_id: None,
                 detected_champion: None,
                 live_ally_champions: Vec::new(),
                 live_enemy_champions: Vec::new(),
@@ -357,12 +367,17 @@ impl AugmentService {
             selected_build_key: ui.selected_build_key.clone(),
             overlay_visible,
             guide_visible,
+            guide_manual_open: ui.guide_manual_open,
             guide_collapsed: ui.guide_collapsed,
             guide_opacity: ui.guide_opacity,
             click_through: ui.click_through,
             exclude_from_capture: ui.exclude_from_capture,
             show_guide_in_champ_select: ui.show_guide_in_champ_select,
             auto_item_sets: ui.auto_item_sets,
+            overlay_available_panels: overlay::available_panels(&overlay_context(
+                &ui,
+                self.enabled.load(Ordering::SeqCst),
+            )),
             is_dark_mode,
             design_theme,
             appearance_mode,
@@ -377,15 +392,13 @@ impl AugmentService {
         }
         self.enabled.store(false, Ordering::SeqCst);
         hide_overlay(app);
-        let manual_open = {
+        {
             let mut ui = self.ui.lock().await;
             ui.api_incompatible = true;
             ui.last_error = Some(err.message.clone());
-            ui.guide_manual_open
-        };
-        if !manual_open {
-            hide_guide_window(app);
         }
+        // The floating window may still show other panels; the monitor hides it when none has
+        // content any more.
         let st = self.status(app).await;
         let _ = app.emit("augment-status-changed", &st);
     }
@@ -695,10 +708,7 @@ impl AugmentService {
         } else {
             self.enabled.store(false, Ordering::SeqCst);
             hide_overlay(app);
-            let manual_open = self.ui.lock().await.guide_manual_open;
-            if !manual_open {
-                hide_guide_window(app);
-            }
+            // The floating window is left to the monitor: other panels may still have content.
         }
         self.persist_preferences().await;
         let status = self.status(app).await;
@@ -961,6 +971,21 @@ impl AugmentService {
                 last_lcu_poll = Instant::now();
                 let lcu_snap = app.state::<AppState>().lcu_snapshot().await;
                 let lcu_in_champ_select = lcu_snap.phase.eq_ignore_ascii_case("ChampSelect");
+                let lcu_in_game = ["GameStart", "InProgress"]
+                    .iter()
+                    .any(|phase| lcu_snap.phase.eq_ignore_ascii_case(phase));
+                let map_id = gameflow_map_id(&lcu_snap);
+                let context_changed = {
+                    let mut ui = self.ui.lock().await;
+                    let changed = ui.lcu_in_game != lcu_in_game || ui.map_id != map_id;
+                    ui.lcu_in_game = lcu_in_game;
+                    ui.map_id = map_id;
+                    changed
+                };
+                if context_changed {
+                    let st = self.status(&app).await;
+                    let _ = app.emit("augment-status-changed", &st);
+                }
                 self.sync_item_sets(
                     &app,
                     &lcu_snap,
@@ -1087,9 +1112,9 @@ impl AugmentService {
                 }
             }
 
-            // Auto-manage floating guide visibility (OP.GG style) when OCR is enabled and user
-            // did not manually pin the guide open from the main app:
-            // show only when League Game is foreground, or League Client is foreground during Champ Select.
+            // Auto-manage the floating window (OP.GG style) unless the user opened it from the
+            // main app: show it while one of the panels the user enabled has content, and only
+            // when the League game is in front, or the League client during Champ Select.
             let (
                 in_champ_select,
                 live_in_game,
@@ -1098,6 +1123,7 @@ impl AugmentService {
                 saved_pos,
                 exclude,
                 show_in_champ_select,
+                context,
             ) = {
                 let ui = self.ui.lock().await;
                 (
@@ -1108,16 +1134,24 @@ impl AugmentService {
                     ui.guide_collapsed_pos,
                     ui.exclude_from_capture,
                     ui.show_guide_in_champ_select,
+                    overlay_context(&ui, ocr_enabled),
                 )
             };
+            let has_content = app
+                .state::<AppState>()
+                .overlay_config()
+                .has_content(&context);
 
-            if ocr_enabled && !guide_manual_open {
-                let desired_visible = match fg {
-                    ForegroundWindowKind::LeagueGame => true,
-                    ForegroundWindowKind::LeagueClient => in_champ_select && show_in_champ_select,
-                    ForegroundWindowKind::OwnWindow => auto_guide_shown || guide_visible,
-                    ForegroundWindowKind::Other => false,
-                };
+            if !guide_manual_open {
+                let desired_visible = has_content
+                    && match fg {
+                        ForegroundWindowKind::LeagueGame => true,
+                        ForegroundWindowKind::LeagueClient => {
+                            in_champ_select && show_in_champ_select
+                        }
+                        ForegroundWindowKind::OwnWindow => auto_guide_shown || guide_visible,
+                        ForegroundWindowKind::Other => false,
+                    };
                 // Hide only after League has stayed out of the foreground for the grace period.
                 let hide_now = if desired_visible || !guide_visible {
                     guide_fg_lost_since = None;
@@ -1154,9 +1188,7 @@ impl AugmentService {
                 }
             } else {
                 guide_fg_lost_since = None;
-                if !ocr_enabled {
-                    auto_guide_shown = false;
-                }
+                auto_guide_shown = false;
             }
 
             // Strictly run screen capture + ONNX OCR ONLY when:
@@ -1298,6 +1330,23 @@ enum ItemSetTarget {
     Clear,
 }
 
+fn gameflow_map_id(snapshot: &crate::lcu::LcuSnapshot) -> Option<u64> {
+    snapshot
+        .gameflow
+        .pointer("/map/id")
+        .or_else(|| snapshot.gameflow.pointer("/gameData/queue/mapId"))
+        .and_then(Value::as_u64)
+}
+
+fn overlay_context(ui: &UiRuntime, augment_enabled: bool) -> OverlayContext {
+    OverlayContext {
+        augment_enabled,
+        in_champ_select: ui.in_champ_select,
+        in_game: ui.live_in_game || ui.lcu_in_game,
+        map_id: ui.map_id,
+    }
+}
+
 fn item_set_target(
     snapshot: &crate::lcu::LcuSnapshot,
     in_champ_select: bool,
@@ -1306,11 +1355,7 @@ fn item_set_target(
     if !in_champ_select || !auto_item_sets {
         return None;
     }
-    let map_id = snapshot
-        .gameflow
-        .pointer("/map/id")
-        .or_else(|| snapshot.gameflow.pointer("/gameData/queue/mapId"))
-        .and_then(Value::as_u64)?;
+    let map_id = gameflow_map_id(snapshot)?;
     if map_id != item_sets::ITEM_SET_MAP_ID {
         // Another map: remove our Howling Abyss sets so they do not show up there.
         return Some(ItemSetTarget::Clear);

@@ -110,13 +110,6 @@
       "statusDownloading": "模型準備中…",
       "statusDownloadingPercent": "模型準備中 {{percent}}%",
       "statusIncompatible": "上游 API 不相容",
-      "openGuide": "開啟懸浮攻略窗",
-      "closeGuide": "關閉懸浮攻略窗",
-      "showGuideInChampSelect": "選角時顯示懸浮窗",
-      "showGuideInChampSelectHelpLabel": "選角時顯示懸浮窗說明",
-      "showGuideInChampSelectHelp1": "控制進入選角畫面時是否自動顯示左側攻略懸浮窗。",
-      "showGuideInChampSelectHelp2": "• 開啟：選角階段就會先顯示目前英雄的流派與推薦海克斯。",
-      "showGuideInChampSelectHelp3": "• 關閉：選角時不打擾，直到真正進入遊戲畫面後才自動顯示。",
       "autoItemSets": "自動配置推薦出裝",
       "autoItemSetsHelpLabel": "自動配置推薦出裝說明",
       "autoItemSetsHelp1": "大亂鬥選角確定英雄時，在遊戲商店寫入一組以英雄命名的推薦出裝（例如「卡力斯」），內含各流派的最終六件出裝（例如「穿甲流 49.4% · 7640場」）與特殊玩法。",
@@ -240,5 +233,67 @@
     "damage": "傷害",
     "currentChampion": "本場",
     "currentChampionTitle": "這個玩家在本場使用的英雄"
+  },
+  "overlay": {
+    "panels": {
+      "augment": "大混戰出裝",
+      "duo": "雙排",
+      "aram": "隨機單中",
+      "recent": "最近遇過"
+    },
+    "when": {
+      "augment": "開啟「大混戰即時輔助」後顯示",
+      "duo": "選角與遊戲中",
+      "aram": "隨機單中的選角與遊戲中",
+      "recent": "選角與遊戲中"
+    },
+    "shell": {
+      "title": "遊戲懸浮視窗",
+      "tabs": "懸浮視窗分頁",
+      "drag": "按住拖動視窗位置",
+      "opacity": "整體透明度 {{value}}%（縮小與展開共用）",
+      "opacityLabel": "調整整體透明度",
+      "collapse": "縮小為懸浮小圖示（要完全關閉請到主程式設定）",
+      "expand": "展開懸浮視窗",
+      "emptyTitle": "目前沒有可顯示的分頁",
+      "emptyHint": "到主程式的「遊戲懸浮視窗」勾選要顯示的分頁。"
+    },
+    "settings": {
+      "title": "遊戲懸浮視窗",
+      "enable": "啟用遊戲懸浮視窗",
+      "description": "選角與遊戲中自動在畫面左側顯示勾選的分頁，不用切換視窗就能查看。遊戲請設為「無邊框視窗」。",
+      "panels": "懸浮視窗分頁",
+      "showPanel": "在懸浮視窗顯示{{panel}}",
+      "drag": "拖曳{{panel}}調整順序；聚焦後可用方向鍵移動",
+      "showInChampSelect": "選角時顯示懸浮視窗",
+      "showInChampSelectHelpLabel": "選角時顯示懸浮視窗說明",
+      "showInChampSelectHelp1": "• 開啟：選角階段就會在客戶端上顯示懸浮視窗。",
+      "showInChampSelectHelp2": "• 關閉：選角時不打擾，進入遊戲畫面後才自動顯示。",
+      "open": "開啟懸浮視窗",
+      "close": "關閉懸浮視窗",
+      "openHint": "手動開啟時會顯示所有勾選的分頁，不在對局中也能查看。"
+    },
+    "duo": {
+      "picking": "選角中",
+      "empty": "選角或遊戲開始後會顯示雙方的組隊情況。",
+      "emptyChampSelect": "選角時看不到其他玩家是誰，遊戲開始後會顯示雙方的組隊情況。"
+    },
+    "aram": {
+      "pickOutside": "只有在選角時才能換英雄；遊戲中可以看「平衡調整」。",
+      "benchEmpty": "目前備選席沒有英雄。",
+      "teammates": "隊友的英雄",
+      "balanceVersion": "平衡調整 {{version}}",
+      "balanceOutside": "選角或遊戲中會列出這場英雄的平衡調整，也可以在下方搜尋。",
+      "search": "搜尋英雄的平衡調整",
+      "noMatch": "沒有符合的英雄",
+      "noChanges": "沒有調整"
+    },
+    "recent": {
+      "gameTitle": "往前第 {{n}} 場",
+      "you": "你",
+      "empty": "選角或遊戲開始後，會列出這場裡最近一起玩過的玩家。",
+      "none": "最近 {{count}} 場沒有遇過這場的玩家。",
+      "noneChampSelect": "最近 {{count}} 場沒有遇過目前看得到的隊友；遊戲開始後會再查一次全部玩家。"
+    }
   }
 }

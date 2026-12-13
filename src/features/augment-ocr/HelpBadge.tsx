@@ -10,7 +10,7 @@ export function HelpBadge({
   label: string;
   title: string;
   lines: string[];
-  align?: 'center' | 'right';
+  align?: 'center' | 'left' | 'right';
 }) {
   return (
     <span className="aug-help-wrap">
@@ -18,7 +18,7 @@ export function HelpBadge({
         ?
       </button>
       <span
-        className={`aug-help-tooltip${align === 'right' ? ' is-right' : ''}`}
+        className={`aug-help-tooltip${align === 'center' ? '' : ` is-${align}`}`}
         role="tooltip"
       >
         <strong>{title}</strong>
