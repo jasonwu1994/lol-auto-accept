@@ -15,10 +15,15 @@ use crate::augment::{
     dictionary::to_zh_tw_display,
 };
 
-pub const FILE_PREFIX: &str = "lolaa-";
+/// Four `!` so our files sort ahead of other apps' (Blitz writes `!!!blitz-*.json`) when the
+/// game breaks a sortrank tie by file name.
+pub const FILE_PREFIX: &str = "!!!!lolaa-";
+/// The prefix earlier versions wrote; such files are always removed.
+const LEGACY_FILE_PREFIX: &str = "lolaa-";
 /// Howling Abyss; the haidou data only covers this map's modes.
 pub const ITEM_SET_MAP_ID: u64 = 12;
-const SORTRANK_TOP: i64 = 1_000_000_000;
+/// The largest 32-bit value, above the 1_000_000_000 other apps use for their top set.
+const SORTRANK_TOP: i64 = i32::MAX as i64;
 const FINAL_BUILD_ITEMS: usize = 6;
 
 pub fn recommended_dir(install_dir: &Path) -> PathBuf {
@@ -102,8 +107,9 @@ fn block(label: String, items: &[LocalizedItem]) -> Option<Value> {
     })
 }
 
-/// Writes `lolaa-0.json`, `lolaa-1.json`, ... (replacing our previous files) and removes any of
-/// our files beyond them, such as those from older versions that wrote one file per build.
+/// Writes `!!!!lolaa-0.json`, `!!!!lolaa-1.json`, ... (replacing our previous files) and removes
+/// any of our files beyond them, such as those from older versions that wrote one file per build
+/// or used the `lolaa-` prefix.
 /// Other apps' files are never touched.
 pub fn write_item_sets(dir: &Path, sets: &[Value]) -> io::Result<()> {
     fs::create_dir_all(dir)?;
@@ -134,21 +140,29 @@ fn remove_own_files(dir: &Path, keep: usize) -> io::Result<()> {
     for entry in entries.flatten() {
         let name = entry.file_name();
         let Some(name) = name.to_str() else { continue };
-        let Some(rest) = name.strip_prefix(FILE_PREFIX) else {
+        let stale = if let Some(rest) = name.strip_prefix(FILE_PREFIX) {
+            is_stale(rest, keep)
+        } else if let Some(rest) = name.strip_prefix(LEGACY_FILE_PREFIX) {
+            is_stale(rest, 0)
+        } else {
             continue;
-        };
-        let index = rest
-            .strip_suffix(".json")
-            .and_then(|n| n.parse::<usize>().ok());
-        let stale = match index {
-            Some(index) => index >= keep,
-            None => rest.ends_with(".json.tmp"),
         };
         if stale && entry.file_type().is_ok_and(|t| t.is_file()) {
             fs::remove_file(entry.path())?;
         }
     }
     Ok(())
+}
+
+/// `rest` is a file name after our prefix: `<index>.json` beyond `keep`, or a leftover temp file.
+fn is_stale(rest: &str, keep: usize) -> bool {
+    match rest
+        .strip_suffix(".json")
+        .and_then(|n| n.parse::<usize>().ok())
+    {
+        Some(index) => index >= keep,
+        None => rest.ends_with(".json.tmp"),
+    }
 }
 
 #[cfg(test)]
@@ -198,6 +212,7 @@ mod tests {
         assert_eq!(set["title"], "寇格魔");
         assert_eq!(set["championKey"], "KogMaw");
         assert_eq!(set["priority"], true);
+        assert_eq!(set["sortrank"], 2_147_483_647);
         let labels: Vec<&str> = set["blocks"]
             .as_array()
             .unwrap()
@@ -269,9 +284,14 @@ mod tests {
         let rec = dir.path();
         fs::write(rec.join("!!!blitz-0.json"), "{}").unwrap();
         // Left by the previous one-file-per-build version.
-        fs::write(rec.join("lolaa-1.json"), "{}").unwrap();
-        fs::write(rec.join("lolaa-3.json"), "{}").unwrap();
-        fs::write(rec.join("lolaa-1.json.tmp"), "{}").unwrap();
+        fs::write(rec.join("!!!!lolaa-1.json"), "{}").unwrap();
+        fs::write(rec.join("!!!!lolaa-3.json"), "{}").unwrap();
+        fs::write(rec.join("!!!!lolaa-1.json.tmp"), "{}").unwrap();
+        fs::write(rec.join("!!!!lolaa-notes.txt"), "keep").unwrap();
+        // Left by versions that used the old prefix, including its first file.
+        fs::write(rec.join("lolaa-0.json"), "{}").unwrap();
+        fs::write(rec.join("lolaa-2.json"), "{}").unwrap();
+        fs::write(rec.join("lolaa-0.json.tmp"), "{}").unwrap();
         fs::write(rec.join("lolaa-notes.txt"), "keep").unwrap();
 
         let sets = build_item_sets(&guide());
@@ -283,15 +303,21 @@ mod tests {
         names.sort();
         assert_eq!(
             names,
-            ["!!!blitz-0.json", "lolaa-0.json", "lolaa-notes.txt"]
+            [
+                "!!!!lolaa-0.json",
+                "!!!!lolaa-notes.txt",
+                "!!!blitz-0.json",
+                "lolaa-notes.txt"
+            ]
         );
         let first: Value =
-            serde_json::from_slice(&fs::read(rec.join("lolaa-0.json")).unwrap()).unwrap();
+            serde_json::from_slice(&fs::read(rec.join("!!!!lolaa-0.json")).unwrap()).unwrap();
         assert_eq!(first["title"], "寇格魔");
 
         clear_item_sets(rec).unwrap();
-        assert!(!rec.join("lolaa-0.json").exists());
+        assert!(!rec.join("!!!!lolaa-0.json").exists());
         assert!(rec.join("!!!blitz-0.json").exists());
+        assert!(rec.join("!!!!lolaa-notes.txt").exists());
         assert!(rec.join("lolaa-notes.txt").exists());
         clear_item_sets(&rec.join("missing")).unwrap();
     }
